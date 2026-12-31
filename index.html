@@ -1,0 +1,98 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Family practice board</title>
+<meta name="claude:search" content="A Family Feud practice game with a flip-tile board, strikes, face-off and Fast Money, plus strategy notes after each round.">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;color:#fff;font:17px/1.5 Outfit,system-ui,sans-serif;background:radial-gradient(circle at 50% 0,#2547b8,#0a1450 55%,#050a2b) fixed}
+main{max-width:820px;margin:auto;padding:14px}nav{display:flex;gap:6px;overflow-x:auto;justify-content:safe center}
+button{font:600 16px Outfit,system-ui;border:0;border-radius:99px;padding:10px 18px;cursor:pointer;background:#ffffff1a;color:#fff;white-space:nowrap;transition:.2s}
+button:hover{background:#ffffff33}button.on,.go{background:#ffc83d;color:#15103a}
+.frame{margin:14px 0;padding:14px;border:5px solid #ffc83d;border-radius:28px;background:#071038;box-shadow:0 0 40px #3b6cff88}
+h2{text-align:center;font-size:clamp(1.2rem,4vw,1.8rem);line-height:1.25;margin:10px}h2::first-letter{text-transform:uppercase}
+.bank{width:130px;margin:auto;text-align:center;font-size:2.4rem;font-weight:800;background:#1d3fae;border-radius:14px;border:3px solid #8fb0ff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px}
+.tile{height:58px;perspective:600px}.flip{position:relative;height:100%;transition:transform .6s;transform-style:preserve-3d}.tile.open .flip{transform:rotateX(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:10px;border:2px solid #9dbbff;display:flex;align-items:center;justify-content:center;background:linear-gradient(#2f62e0,#152f8c);font-size:1.6rem;font-weight:800}
+.back{transform:rotateX(180deg);justify-content:space-between;padding:0 14px;font-size:1.1rem;text-transform:uppercase;background:linear-gradient(#1b3796,#0d1d5c)}.back b{font-size:1.5rem;color:#ffc83d}
+.bar{display:flex;gap:8px;margin-top:12px}input{flex:1;min-width:0;font:18px Outfit,system-ui;padding:11px 18px;border-radius:99px;border:3px solid #8fb0ff}
+#msg,#x{text-align:center}#msg{font-weight:600;min-height:1.6em;color:#ffdc85}#x{font-size:2.2rem;color:#ff4d5e;font-weight:800;min-height:1.5em}
+#pop{position:fixed;inset:0;display:none;place-items:center;font:800 min(60vw,360px) Outfit,sans-serif;color:#ff3348;pointer-events:none}#pop.show{display:grid;animation:pop .8s}@keyframes pop{0%{transform:scale(2);opacity:0}20%{transform:scale(1);opacity:1}80%{opacity:1}100%{opacity:0}}
+.why{background:#fff;color:#111a44;border-radius:18px;padding:4px 20px 14px}.why h3{margin:12px 0 0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media(min-width:1300px){body{font-size:22px}main{max-width:1200px}}
+</style></head><body><main><nav id="nav"></nav><p id="about" style="text-align:center;margin:10px 0 0;color:#cdd9ff"></p><p id="ai" style="text-align:center;font-size:14px">Loading smart answer matching…</p><section id="s"><p>Loading surveys…</p></section></main><div id="pop" aria-hidden="true">✕</div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const MODES=['Full game','Face-off','Recall drill','Fast Money','Strategy'];
+let D,Q,open,strikes,bank,steal,over,tick,left,fm,team=0,mode=MODES[0];
+const store={get(){try{return JSON.parse(localStorage.ff)||{}}catch{return{}}},set(v){try{localStorage.ff=JSON.stringify(v)}catch{}}};
+const norm=t=>t.toLowerCase().replace(/[^a-z0-9 ]/g,'').split(' ').filter(w=>w&&!['a','an','the','their','his','her','my','your'].includes(w)).map(w=>w.length>3?w.replace(/s$/,''):w).join(' ');
+const match=(g,a)=>{g=norm(g);a=norm(a);return !!g&&(g==a||(g.length>2&&(' '+a+' ').includes(' '+g+' '))||(' '+g+' ').includes(' '+a+' '))};
+const rand=()=>D[Math.random()*D.length|0];
+const bar=(f,l)=>`<div class="bar"><input id="g" autocomplete="off" placeholder="Your answer" aria-label="Your answer" onkeydown="if(event.key=='Enter')${f}()"><button class="go" onclick="${f}()">${l}</button></div>`;
+const take=()=>{const g=$('g').value.trim();$('g').value='';$('g').focus();return g};
+function timer(n,end){clearInterval(tick);left=n;const t=()=>{if($('t'))$('t').textContent=left;if(left--<=0){clearInterval(tick);end()}};t();tick=setInterval(t,1000)}
+const ABOUT={'Full game':'Play one board as two teams: three strikes, then the other side can steal.','Face-off':'The opening duel of every round on the show: two players race to buzz, and the higher-ranked answer wins control. Practice only that moment here.','Recall drill':'Solo memory practice with no strikes. Boards you miss come back for review.','Fast Money':'The bonus round: two players, five questions, against the clock, aiming for 200 points.','Strategy':'What past surveys suggest about how to answer, and how to practice.'};
+function go(m){mode=m;$('about').textContent=ABOUT[m];clearInterval(tick);[...$('nav').children].forEach(b=>b.className=b.textContent==m?'on':'');playing=false;over=true;d={};m=='Fast Money'?fast():m=='Strategy'?guide():m=='Full game'?lobby():round()}
+let peer,room,conns=[],playing=false,scores=[0,0],turn_=0,d={},busy=false,ai;
+import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5').then(t=>t.pipeline('feature-extraction','Xenova/all-MiniLM-L6-v2',{dtype:'q8'})).then(p=>{ai=p;note()}).catch(()=>note('Smart matching unavailable; tap a tile to award it.'));
+function note(t){$('ai').textContent=t||'Smart answer matching is ready.'}
+async function find(g,list,used){let i=list.findIndex((a,i)=>!used[i]&&match(g,a[0]));if(i>=0||!ai||!norm(g))return i;
+ const v=(await ai([g,...list.map(a=>a[0])],{pooling:'mean',normalize:true})).tolist();let best=.62;
+ v.slice(1).forEach((w,k)=>{const s=w.reduce((t,x,n)=>t+x*v[0][n],0);if(!used[k]&&s>best){best=s;i=k}});return i}
+function connect(){if(!window.Peer)return;room=Math.random().toString(36).slice(2,6).toUpperCase();peer=new Peer('ffprac-'+room);
+ peer.on('open',()=>{if(mode=='Full game'&&!playing)lobby()});
+ peer.on('connection',c=>{conns.push(c);c.on('data',m=>phone(c,m));c.on('close',()=>{conns=conns.filter(x=>x!=c);count()})})}
+const say=m=>conns.forEach(c=>c.send({msg:m}));
+function count(){if($('count'))$('count').textContent=[0,1].map(t=>`Team ${t+1}: ${conns.filter(c=>c.team===t).length} phones`).join(' | ')}
+function phone(c,m){if(m.type=='join'){c.team=m.team?1:0;return count()}
+ const duel=d.on&&!over;
+ if(m.type=='buzz'){if(duel&&d.who==null){d.who=c.team;$('msg').textContent=`Team ${c.team+1} buzzed first. Answer!`;say(`Team ${c.team+1} answers`)}return}
+ if(m.type!='answer'||!$('g'))return;
+ if(mode!='Fast Money'){if(duel?c.team!==d.who:c.team!==turn_)return c.send({msg:'Not your turn'})}
+ $('g').value=String(m.text).slice(0,60);mode=='Fast Money'?lock():guess()}
+function lobby(){playing=false;over=true;d={};clearInterval(tick);const url=new URL('play.html?room='+room,location.href).href;
+ $('s').innerHTML=`<div class="frame" style="text-align:center"><h2>Join with your phone</h2><div id="qr" style="display:inline-block;background:#fff;padding:12px"></div><p>${room?`Room <b>${room}</b><br>${esc(url)}`:'Connecting. Phones are optional.'}</p><p id="count"></p><button class="go" onclick="startGame()">Start game</button></div>`;
+ if(room&&window.QRCode)new QRCode($('qr'),{text:url,width:220,height:220});count()}
+function startGame(){playing=true;scores=[0,0];round()}
+function endGame(){playing=false;over=true;d={};clearInterval(tick);say('Game over');const w=scores[0]==scores[1]?'It’s a tie':`Team ${scores[0]>scores[1]?1:2} wins`;
+ card(w,`Team 1: ${scores[0]} | Team 2: ${scores[1]}`,'Back to lobby','lobby()')}
+function round(){const s=store.get(),due=mode=='Recall drill'&&Object.keys(s).find(k=>s[k].due<=Date.now());
+ Q=(due&&Math.random()<.6&&D.find(x=>x[0]==due))||rand();open=Q[1].map(()=>0);strikes=bank=0;steal=over=false;d={on:mode!='Recall drill',who:null,best:null,tries:0};
+ const full=mode=='Full game';
+ $('s').innerHTML=`${full?`<h2 id="score">Team 1: ${scores[0]} | Team 2: ${scores[1]}</h2>`:''}<div class="frame"><div class="bank" id="bank">0</div><h2>${esc(Q[0])}</h2><div class="grid">${Q[1].map((a,i)=>`<div class="tile" id="a${i}" onclick="award(${i})"><div class="flip"><div class="face">${i+1}</div><div class="face back"><span>${esc(a[0])}</span><b>${a[1]}</b></div></div></div>`).join('')}</div><div id="x"></div></div><div id="msg" aria-live="polite">${d.on?'Face-off: one player per team. First to buzz answers. The higher answer wins the board.':'Name every answer you can.'}</div><div id="ctl">${bar('guess','Answer')}<p><button onclick="finish('Round ended.')">Reveal board</button> ${full?'<button onclick="endGame()">End game</button>':''}</p></div>`;say(d.on?'Face-off: buzz!':'Answer away')}
+function flip(i){if(!open[i]){open[i]=1;$('a'+i).classList.add('open');bank+=Q[1][i][1];$('bank').textContent=bank}}
+function miss(){const p=$('pop');p.classList.remove('show');void p.offsetWidth;p.classList.add('show')}
+async function guess(){if(over||busy)return;const g=take();if(!g)return;busy=true;const q=Q,i=await find(g,Q[1],open);busy=false;if(q!==Q||over)return;$('msg').textContent=`Heard: ${g}`;apply(i)}
+function award(i){if(!over&&!open[i])apply(i)}
+function apply(i){i>=0?flip(i):miss();
+ if(d.on){d.tries++;const t=d.who??(d.tries-1)%2;if(i>=0&&(!d.best||i<d.best.i))d.best={i,t};
+  if(!(i==0||(d.tries>=2&&d.best))){if(d.tries>=2){d.tries=0;d.who=null;$('msg').textContent='Both missed. Buzz again.';say('Buzz!')}else{d.who=1-t;$('msg').textContent=`Team ${2-t}, can you beat it?`;say(`Team ${2-t} answers`)}return}
+  turn_=d.best.t;d.on=false;if(mode=='Face-off')return finish(`Team ${turn_+1} wins the face-off.`);
+  if(open.every(x=>x))return win(turn_,'Board cleared!');$('msg').textContent=`Team ${turn_+1} controls the board.`;return say(`Team ${turn_+1}'s turn`)}
+ const full=mode=='Full game';
+ if(steal)return i>=0?win(turn_,'Steal succeeded!'):win(1-turn_,'Steal failed.');
+ if(open.every(x=>x))return full?win(turn_,'Board cleared!'):finish('Board cleared!');
+ if(i<0&&full){$('x').textContent='✕ '.repeat(++strikes);if(strikes==3){steal=true;turn_=1-turn_;$('msg').textContent=`Team ${turn_+1} can steal with one guess.`;say(`Team ${turn_+1}: steal`)}}}
+function win(t,m){if(mode=='Full game'){scores[t]+=bank;$('score').textContent=`Team 1: ${scores[0]} | Team 2: ${scores[1]}`;m+=` Team ${t+1} takes ${bank}.`}finish(m);if(mode=='Full game'&&scores[t]>=300)$('ctl').insertAdjacentHTML('afterbegin',`<p style="text-align:center"><button class="go" onclick="endGame()">Team ${t+1} reached 300: see result</button></p>`)}
+function finish(msg){if(over)return;over=true;clearInterval(tick);const got=open.slice(),n=got.filter(x=>x).length;
+ Q[1].forEach((a,i)=>!got[i]&&setTimeout(()=>{const e=$('a'+i);if(e&&over)e.classList.add('open')},250*i));
+ if(mode=='Recall drill'){const s=store.get(),good=got[0]&&n>=Q[1].length/2,box=good?Math.min((s[Q[0]]?.box||0)+1,4):0;s[Q[0]]={box,due:Date.now()+[0,1,3,7,14][box]*864e5};store.set(s);msg+=good?` You’ll see it again in ${[0,1,3,7,14][box]} days.`:' This one will come back soon.'}
+ $('msg').textContent=msg;const tot=Q[1].reduce((t,a)=>t+a[1],0),a=Q[1][0],two=a[1]+Q[1][1][1],missed=Q[1].filter((_,i)=>!got[i]).slice(0,3).map(a=>esc(a[0]));
+ $('ctl').innerHTML=`<p style="text-align:center"><button class="go" onclick="round()">Next question</button> ${playing?'<button onclick="endGame()">End game</button>':''}</p><div class="why"><h3>Why this board played this way</h3><p><b>${esc(a[0])}</b> led with ${a[1]} of ${tot} responses. ${a[1]>=40?'That is a runaway answer: say the most obvious thing first.':a[1]>=25?'A clear leader: lead with the everyday answer.':'The votes are spread out: several answers are worth playing, so keep control if your family has ideas.'}</p><p>The top two cover ${Math.round(two/tot*100)}% of responses on this board.</p>${missed.length?`<p><b>Say these aloud:</b> ${missed.join(', ')}. Ask what each has in common with the question, so you find that angle next time.</p>`:'<p>You found them all.</p>'}</div>`}
+function fast(){fm={qs:[1,2,3,4,5].map(rand),p:[[],[]],n:0};card('Fast Money','Player 2 leaves the room. Player 1 has 20 seconds, Player 2 has 25. Reach 200 together. Type “pass” to skip.','Start player 1','turn()')}
+function card(h,p,b,f){$('s').innerHTML=`<div class="frame" style="text-align:center"><h2>${h}</h2><p>${p}</p><button class="go" onclick="${f}">${b}</button></div>`}
+function turn(){fm.i=0;$('s').innerHTML=`<div class="frame"><div class="bank" id="t"></div><h2 id="q"></h2></div><div id="msg"></div>${bar('lock','Lock in')}`;ask();timer(fm.n?25:20,done)}
+function ask(){$('q').textContent=fm.qs[fm.i][0];$('msg').textContent=`Question ${fm.i+1} of 5`;$('g').focus()}
+async function lock(){if(busy)return;const g=take();if(!g)return;busy=true;const f=fm,q=f.qs[f.i][1],i=await find(g,q,[]);busy=false;if(f!==fm||left<0)return;
+ const prev=f.p[0][f.i];if(f.n&&prev&&(norm(prev.g)==norm(g)||(i>=0&&prev.i==i))){$('msg').textContent='Already said. Try another.';return}f.p[f.n][f.i]={g,i};++f.i<5?ask():done()}
+function done(){clearInterval(tick);if(!fm.n){fm.n=1;return card('Hide the screen','Call Player 2 back in.','Start player 2','turn()')}
+ let total=0;const r=fm.qs.map((q,i)=>`<h3>${esc(q[0])}</h3><p>${fm.p.map((p,k)=>{const n=q[1][p[i]?.i]?.[1]||0;total+=n;return `Player ${k+1}: ${esc(p[i]?.g||'no answer')} <b>${n}</b>`}).join('<br>')}<br>Best: ${esc(q[1][0][0])} <b>${q[1][0][1]}</b></p>`).join('');
+ $('s').innerHTML=`<div class="frame"><div class="bank">${total}</div><h2>${total>=200?'You made it!':200-total+' points short'}</h2><p style="text-align:center"><button class="go" onclick="fast()">Play again</button></p></div><div class="why">${r}<h3>Strategy</h3><p>Answer every question, even with a guess, because a blank scores zero. Player 1 should give the most ordinary answer. Player 2 needs a quick second choice ready in case of a repeat.</p></div>`}
+function guide(){const avg=k=>Math.round(D.reduce((s,d)=>s+d[1].slice(0,k).reduce((t,a)=>t+a[1],0),0)/D.length);
+ $('s').innerHTML=`<div class="why" style="margin-top:14px"><h3>What ${D.length.toLocaleString()} surveys show</h3><p>The top answer averages ${avg(1)} points and the top two ${avg(2)}.</p><h3>Face-off</h3><p>Speed matters, but aim for the number one answer.</p><h3>Board</h3><p>Use one or two plain words. Think of what a crowd would say, not what is clever.</p><h3>Steal</h3><p>While the other team plays, keep a list and agree on the most common idea still missing.</p><h3>Practice</h3><p>Ten minutes of Recall drill daily, and a full game together every few days.</p><p>Surveys: <a href="https://github.com/iesl/protoqa-data">ProtoQA</a>, CC BY 4.0, filtered and reformatted.</p></div>`}
+function start(x){D=x;go(mode);connect()}
+MODES.forEach(m=>{const b=document.createElement('button');b.textContent=m;b.onclick=()=>D&&go(m);$('nav').append(b)});
+fetch('data.json').then(r=>r.json()).then(start).catch(()=>$('s').textContent='Could not load the surveys. Use GitHub Pages or run: python3 -m http.server');
+</script></body></html>

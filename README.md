@@ -1,0 +1,18 @@
+# Family practice board
+Unofficial Family Feud practice site. Not affiliated with the show.
+
+## Deploy on GitHub Pages (instructions for the agent)
+1. Create a repository and push every file in this folder to the root of `main`.
+2. Settings > Pages > Deploy from a branch > `main` / root.
+3. Report the Pages URL.
+
+Local test: `python3 -m http.server`, then open http://localhost:8000
+
+## Learning methods
+Retrieval practice and spacing (rated high utility by Dunlosky et al., 2013, doi:10.1177/1529100612453266), mixed-topic questions (interleaving, rated moderate), and timed rehearsal that mimics the show.
+
+## Data
+ProtoQA (Boratko et al., 2020), https://github.com/iesl/protoqa-data, CC BY 4.0 (see DATA-LICENSE.txt). Filtered to 3-8 answers with 60-105 total responses. Sourced from fan transcriptions, so expect some errors and older references.
+
+## Playing with phones and a TV
+Open the GitHub Pages URL on a laptop connected to the TV. Phones scan the QR code on the Full game screen. Needs internet. Phone links use PeerJS (free public server, peerjs.com), answer matching runs all-MiniLM-L6-v2 in the host browser (first load downloads the model), and speech uses the phone browser's recognition (Chrome or Safari).
