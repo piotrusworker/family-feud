@@ -11,22 +11,24 @@ p.on('open',()=>{c=p.connect('ffprac-'+room);c.on('open',()=>{send({type:'join',
 function answer(){const text=$('t').value.trim();if(text){send({type:'answer',text});$('t').value='';voiceAttempts=0}}
 function keyboardMic(){$('m').textContent='Type below, or tap the microphone on your keyboard and speak.';$('t').focus()}
 function voiceFallback(reason){listening=false;$('talk').textContent='Tap and speak';$('m').textContent=reason+' Type below, or tap the microphone on your keyboard.';$('t').focus()}
-function talk(){if(listening&&recognition){recognition.stop();return}
+let voiceTimer,voiceSeq=0;
+function talk(){if(listening&&recognition){try{recognition.stop()}catch{}return}
  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!R)return voiceFallback('Voice answering is not supported in this browser.');
- gotResult=false;let settled=false;recognition=new R();recognition.lang='en-US';recognition.continuous=false;recognition.interimResults=true;recognition.maxAlternatives=3;
- recognition.onstart=()=>{listening=true;$('talk').textContent='Listening… tap to stop';$('m').textContent='Listening… speak now.'};
- recognition.onresult=e=>{let interim='',final='';for(const r of e.results){if(r.isFinal)final+=r[0].transcript;else interim+=r[0].transcript}
-  $('t').value=(final||interim).trim();$('m').textContent='Heard: '+$('t').value;
-  if(final.trim()){gotResult=true;voiceAttempts=0;answer()}};
- recognition.onerror=e=>{if(settled)return;settled=true;const code=e.error||'unknown';
-  if(code=='aborted')return;
+ gotResult=false;const seq=++voiceSeq;let settled=false;recognition=new R();recognition.lang='en-US';recognition.continuous=false;recognition.interimResults=true;recognition.maxAlternatives=3;
+ const finish=code=>{if(settled||seq!==voiceSeq)return;settled=true;clearTimeout(voiceTimer);listening=false;$('talk').textContent='Tap and speak';
+  if(gotResult)return;
+  if(code=='aborted'){$('m').textContent='Voice stopped. Tap and speak to try again.';return}
   if(code=='not-allowed'||code=='service-not-allowed')return voiceFallback('Microphone permission is blocked. Allow microphone access for this site in browser settings, then try again.');
-  if((code=='no-speech'||code=='network'||code=='audio-capture')&&voiceAttempts<1){voiceAttempts++;$('m').textContent='Did not catch that. Retrying once…';setTimeout(()=>{if(!listening)talk()},500);return}
-  voiceFallback('Voice did not work ('+code+').')};
- recognition.onend=()=>{listening=false;if(settled)return;settled=true;$('talk').textContent='Tap and speak';
-  if(!gotResult&&$('t').value.trim()){gotResult=true;answer()}
-  else if(!gotResult&&voiceAttempts<1){voiceAttempts++;$('m').textContent='Did not catch that. Retrying once…';setTimeout(()=>{if(!listening)talk()},500)}
-  else if(!gotResult)voiceFallback('Did not catch that.')};
- try{recognition.start()}catch(err){voiceFallback('Voice could not start.')}} 
+  if($('t').value.trim()){gotResult=true;voiceAttempts=0;answer();return}
+  if(voiceAttempts<1){voiceAttempts++;$('m').textContent='Did not catch that. Retrying once…';setTimeout(()=>{if(seq===voiceSeq&&!listening)talk()},650);return}
+  voiceAttempts=0;voiceFallback('Did not catch that.')};
+ recognition.onstart=()=>{if(seq!==voiceSeq)return;listening=true;$('talk').textContent='Listening… tap to stop';$('m').textContent='Listening… speak now.';
+  clearTimeout(voiceTimer);voiceTimer=setTimeout(()=>{try{recognition.stop()}catch{}finish('timeout')},10000)};
+ recognition.onresult=e=>{if(seq!==voiceSeq)return;let interim='',final='';for(const r of e.results){if(r.isFinal)final+=r[0].transcript;else interim+=r[0].transcript}
+  $('t').value=(final||interim).trim();$('m').textContent='Heard: '+$('t').value;
+  if(final.trim()&&!gotResult){gotResult=true;voiceAttempts=0;clearTimeout(voiceTimer);listening=false;$('talk').textContent='Tap and speak';answer()}};
+ recognition.onerror=e=>finish(e.error||'unknown');
+ recognition.onend=()=>finish(gotResult?'done':'no-speech');
+ try{recognition.start()}catch(err){finish('start-failed')}}
 </script>
