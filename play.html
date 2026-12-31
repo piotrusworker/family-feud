@@ -2,7 +2,7 @@
 <style>body{margin:0;padding:20px;background:#0a1450;color:#fff;font:20px system-ui;text-align:center}button,input{font:inherit;width:100%;margin:8px 0;padding:16px;border-radius:16px;border:0;box-sizing:border-box}button{background:#ffc83d;color:#111}#buzz{background:#ff3348;color:#fff;height:28vh;border-radius:50%;width:28vh;font-size:40px}</style>
 <p id="m">Pick your team</p><div id="pick"><button onclick="join(0)">Team 1</button><button onclick="join(1)">Team 2</button></div>
 <div id="play" hidden><button id="buzz" onclick="send({type:'buzz'})">Buzz</button><button onclick="talk()">Tap and speak</button><input id="t" placeholder="Or type your answer"><button onclick="answer()">Send answer</button></div>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="peerjs.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),room=new URLSearchParams(location.search).get('room');let c;
 const send=m=>c&&c.open?c.send(m):$('m').textContent='Not connected. Reload this page.';

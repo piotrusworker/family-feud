@@ -20,8 +20,8 @@ h2{text-align:center;font-size:clamp(1.2rem,4vw,1.8rem);line-height:1.25;margin:
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media(min-width:1300px){body{font-size:22px}main{max-width:1200px}}
 </style></head><body><main><nav id="nav"></nav><p id="about" style="text-align:center;margin:10px 0 0;color:#cdd9ff"></p><p id="ai" style="text-align:center;font-size:14px">Loading smart answer matching…</p><section id="s"><p>Loading surveys…</p></section></main><div id="pop" aria-hidden="true">✕</div>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="peerjs.min.js"></script>
+<script src="qrcode.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const MODES=['Full game','Face-off','Recall drill','Fast Money','Strategy'];
@@ -92,7 +92,7 @@ function done(){clearInterval(tick);if(!fm.n){fm.n=1;return card('Hide the scree
  $('s').innerHTML=`<div class="frame"><div class="bank">${total}</div><h2>${total>=200?'You made it!':200-total+' points short'}</h2><p style="text-align:center"><button class="go" onclick="fast()">Play again</button></p></div><div class="why">${r}<h3>Strategy</h3><p>Answer every question, even with a guess, because a blank scores zero. Player 1 should give the most ordinary answer. Player 2 needs a quick second choice ready in case of a repeat.</p></div>`}
 function guide(){const avg=k=>Math.round(D.reduce((s,d)=>s+d[1].slice(0,k).reduce((t,a)=>t+a[1],0),0)/D.length);
  $('s').innerHTML=`<div class="why" style="margin-top:14px"><h3>What ${D.length.toLocaleString()} surveys show</h3><p>The top answer averages ${avg(1)} points and the top two ${avg(2)}.</p><h3>Face-off</h3><p>Speed matters, but aim for the number one answer.</p><h3>Board</h3><p>Use one or two plain words. Think of what a crowd would say, not what is clever.</p><h3>Steal</h3><p>While the other team plays, keep a list and agree on the most common idea still missing.</p><h3>Practice</h3><p>Ten minutes of Recall drill daily, and a full game together every few days.</p><p>Surveys: <a href="https://github.com/iesl/protoqa-data">ProtoQA</a>, CC BY 4.0, filtered and reformatted.</p></div>`}
-function start(x){D=x;go(mode);connect()}
+function start(x){D=x;connect();go(mode)}
 MODES.forEach(m=>{const b=document.createElement('button');b.textContent=m;b.onclick=()=>D&&go(m);$('nav').append(b)});
 fetch('data.json').then(r=>r.json()).then(start).catch(()=>$('s').textContent='Could not load the surveys. Use GitHub Pages or run: python3 -m http.server');
 </script></body></html>
