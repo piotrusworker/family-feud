@@ -15,4 +15,6 @@ Retrieval practice and spacing (rated high utility by Dunlosky et al., 2013, doi
 ProtoQA (Boratko et al., 2020), https://github.com/iesl/protoqa-data, CC BY 4.0 (see DATA-LICENSE.txt). Filtered to 3-8 answers with 60-105 total responses. Sourced from fan transcriptions, so expect some errors and older references.
 
 ## Playing with phones and a TV
-Open the GitHub Pages URL on a laptop connected to the TV. Phones scan the QR code on the Full game screen. Needs internet. Phone links use PeerJS (free public server, peerjs.com), answer matching runs all-MiniLM-L6-v2 in the host browser (first load downloads the model), and speech uses the phone browser's recognition (Chrome or Safari).
+Open the GitHub Pages URL on a laptop connected to the TV. Phones scan the QR code on the Full game screen. Needs internet. Phone links use PeerJS (free public server, peerjs.com), answer matching runs all-MiniLM-L6-v2 in the host browser (first load downloads the model), and speech uses the phone browser's recognition (Chrome or Safari), with one retry and a typed or keyboard-microphone fallback.
+
+The lobby can add AI teammates or fill missing spots on either team. Each AI teammate has a selectable answer style: Obvious, Safe, Wildcard, Grandparent, Teen, or Chaotic. AI answering is small local logic in the host browser, no extra model download. Humans and AI teammates can be kicked from the lobby before the game starts.

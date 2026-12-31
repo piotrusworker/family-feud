@@ -1,14 +1,32 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Buzzer</title>
-<style>body{margin:0;padding:20px;background:#0a1450;color:#fff;font:20px system-ui;text-align:center}button,input{font:inherit;width:100%;margin:8px 0;padding:16px;border-radius:16px;border:0;box-sizing:border-box}button{background:#ffc83d;color:#111}#buzz{background:#ff3348;color:#fff;height:28vh;border-radius:50%;width:28vh;font-size:40px}</style>
-<p id="m">Pick your team</p><div id="pick"><button onclick="join(0)">Team 1</button><button onclick="join(1)">Team 2</button></div>
-<div id="play" hidden><button id="buzz" onclick="send({type:'buzz'})">Buzz</button><button onclick="talk()">Tap and speak</button><input id="t" placeholder="Or type your answer"><button onclick="answer()">Send answer</button></div>
+<style>body{margin:0;padding:20px;background:#0a1450;color:#fff;font:20px system-ui;text-align:center}button,input{font:inherit;width:100%;margin:8px 0;padding:16px;border-radius:16px;border:0;box-sizing:border-box}button{background:#ffc83d;color:#111}#buzz{background:#ff3348;color:#fff;height:28vh;border-radius:50%;width:28vh;font-size:40px}#fallback{background:#fff}</style>
+<p id="m">Pick your team</p><div id="pick"><input id="name" placeholder="Your name (optional)" autocomplete="name"><button onclick="join(0)">Team 1</button><button onclick="join(1)">Team 2</button></div>
+<div id="play" hidden><button id="buzz" onclick="send({type:'buzz'})">Buzz</button><button id="talk" onclick="talk()">Tap and speak</button><input id="t" placeholder="Or type your answer"><button onclick="answer()">Send answer</button><button id="fallback" onclick="keyboardMic()">Type / use keyboard mic</button></div>
 <script src="peerjs.min.js"></script>
 <script>
-const $=id=>document.getElementById(id),room=new URLSearchParams(location.search).get('room');let c;
+const $=id=>document.getElementById(id),room=new URLSearchParams(location.search).get('room');let c,recognition,listening=false,voiceAttempts=0,gotResult=false;
 const send=m=>c&&c.open?c.send(m):$('m').textContent='Not connected. Reload this page.';
 function join(team){$('m').textContent='Connecting…';const p=new Peer();p.on('error',()=>$('m').textContent='Could not connect. Scan the code again.');
-p.on('open',()=>{c=p.connect('ffprac-'+room);c.on('open',()=>{send({type:'join',team});$('pick').hidden=true;$('play').hidden=false;$('m').textContent='Team '+(team+1)+' ready'});c.on('data',d=>$('m').textContent=d.msg);c.on('close',()=>$('m').textContent='Disconnected. Reload this page.')})}
-function answer(){const text=$('t').value.trim();if(text){send({type:'answer',text});$('t').value=''}}
-function talk(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return $('m').textContent='No speech support here. Type, or use your keyboard mic.';
-const r=new R();r.lang='en-US';r.onresult=e=>{$('t').value=e.results[0][0].transcript;answer()};r.onerror=()=>$('m').textContent='Did not catch that. Try again or type.';r.start();$('m').textContent='Listening…'}
+p.on('open',()=>{c=p.connect('ffprac-'+room);c.on('open',()=>{send({type:'join',team,name:$('name').value});$('pick').hidden=true;$('play').hidden=false;$('m').textContent='Team '+(team+1)+' ready'});c.on('data',d=>$('m').textContent=d.msg);c.on('close',()=>$('m').textContent='Disconnected. Reload this page.')})}
+function answer(){const text=$('t').value.trim();if(text){send({type:'answer',text});$('t').value='';voiceAttempts=0}}
+function keyboardMic(){$('m').textContent='Type below, or tap the microphone on your keyboard and speak.';$('t').focus()}
+function voiceFallback(reason){listening=false;$('talk').textContent='Tap and speak';$('m').textContent=reason+' Type below, or tap the microphone on your keyboard.';$('t').focus()}
+function talk(){if(listening&&recognition){recognition.stop();return}
+ const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!R)return voiceFallback('Voice answering is not supported in this browser.');
+ gotResult=false;let settled=false;recognition=new R();recognition.lang='en-US';recognition.continuous=false;recognition.interimResults=true;recognition.maxAlternatives=3;
+ recognition.onstart=()=>{listening=true;$('talk').textContent='Listening… tap to stop';$('m').textContent='Listening… speak now.'};
+ recognition.onresult=e=>{let interim='',final='';for(const r of e.results){if(r.isFinal)final+=r[0].transcript;else interim+=r[0].transcript}
+  $('t').value=(final||interim).trim();$('m').textContent='Heard: '+$('t').value;
+  if(final.trim()){gotResult=true;voiceAttempts=0;answer()}};
+ recognition.onerror=e=>{if(settled)return;settled=true;const code=e.error||'unknown';
+  if(code=='aborted')return;
+  if(code=='not-allowed'||code=='service-not-allowed')return voiceFallback('Microphone permission is blocked. Allow microphone access for this site in browser settings, then try again.');
+  if((code=='no-speech'||code=='network'||code=='audio-capture')&&voiceAttempts<1){voiceAttempts++;$('m').textContent='Did not catch that. Retrying once…';setTimeout(()=>{if(!listening)talk()},500);return}
+  voiceFallback('Voice did not work ('+code+').')};
+ recognition.onend=()=>{listening=false;if(settled)return;settled=true;$('talk').textContent='Tap and speak';
+  if(!gotResult&&$('t').value.trim()){gotResult=true;answer()}
+  else if(!gotResult&&voiceAttempts<1){voiceAttempts++;$('m').textContent='Did not catch that. Retrying once…';setTimeout(()=>{if(!listening)talk()},500)}
+  else if(!gotResult)voiceFallback('Did not catch that.')};
+ try{recognition.start()}catch(err){voiceFallback('Voice could not start.')}} 
 </script>
