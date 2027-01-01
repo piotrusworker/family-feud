@@ -4,6 +4,30 @@
 // Contents: Read and write). Set it with: wrangler secret put GITHUB_TOKEN
 // Deploy: wrangler deploy (see wrangler.toml). Free: 10,000 Neurons/day.
 const REPO = 'piotrusworker/family-feud';
+// Primary judge/generation model, plus a fallback retried whenever the
+// primary returns empty, unparseable, or errors (the Gemma failure mode:
+// reasoning burned the whole token cap and content came back empty).
+const PRIMARY_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+const FALLBACK_MODEL = '@cf/meta/llama-3.1-8b-instruct-fast';
+
+async function runModel(env, prompt, { maxTokens = 16, temperature = 0 } = {}) {
+  const attempts = [];
+  for (const model of [PRIMARY_MODEL, FALLBACK_MODEL]) {
+    const started = Date.now();
+    try {
+      const out = await env.AI.run(model, { messages: [{ role: 'user', content: prompt }], max_tokens: maxTokens, temperature });
+      const text = String(out.response || out.choices?.[0]?.message?.content || out.result?.response || '');
+      const usage = out.usage || out.result?.usage || null;
+      attempts.push({ model, ms: Date.now() - started, empty: !text.trim(), usage });
+      if (text.trim()) return { text, model, attempts, latencyMs: attempts.reduce((t, a) => t + a.ms, 0) };
+      // Empty content: fall through and retry on the fallback model.
+    } catch (e) {
+      attempts.push({ model, ms: Date.now() - started, empty: true, error: String(e).slice(0, 200) });
+    }
+  }
+  return { text: '', model: null, attempts, latencyMs: attempts.reduce((t, a) => t + a.ms, 0) };
+}
+const metaOf = r => ({ model: r.model, latencyMs: r.latencyMs, attempts: r.attempts });
 const b64 = s => { const bytes = new TextEncoder().encode(s); let bin = ''; bytes.forEach(b => bin += String.fromCharCode(b)); return btoa(bin); };
 
 async function uploadLog(body, env, cors) {
@@ -48,23 +72,20 @@ export default {
       if (!question) return new Response(JSON.stringify({guess:''}),{headers:cors});
       const personas={Obvious:'Give the single most obvious, most common answer a survey of 100 people would say.',Safe:'Give a common, safe, ordinary answer most people might say.',Wildcard:'Give a less obvious but still plausible answer, thinking from a different angle.',Grandparent:'Answer as an older grandparent might, with older-generation common sense.',Teen:'Answer as a teenager might, with younger-generation common sense.',Chaotic:'Give an impulsive, quirky but still plausible answer.'};
       const prompt = `You are a Family Feud contestant. You do NOT know the board answers. Survey question: "${question}". Already revealed on the board: ${revealed.join(', ')||'none'}. Already guessed and wrong or used: ${tried.join(', ')||'none'}. ${personas[style]||personas.Safe} Reply with ONLY your answer, one to four plain words, no explanation, no quotes. Do not repeat a revealed or tried answer.`;
-      try {
-        const out = await env.AI.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {messages:[{role:'user',content:prompt}], max_tokens:64, temperature:0.7});
-        const text = out.response || out.choices?.[0]?.message?.content || '';
-        const guess = String(text).split('\n')[0].replace(/[".]/g,'').trim().slice(0,60);
-        return new Response(JSON.stringify({guess}),{headers:cors});
-      } catch(e) { return new Response(JSON.stringify({guess:'',error:'ai-unavailable'}),{status:502,headers:cors}); }
+      const r = await runModel(env, prompt, { maxTokens: 64, temperature: 0.7 });
+      const guess = r.text.split('\n')[0].replace(/[".]/g,'').trim().slice(0,60);
+      if (!guess) return new Response(JSON.stringify({guess:'',error:'ai-unavailable',meta:metaOf(r)}),{status:502,headers:cors});
+      return new Response(JSON.stringify({guess,meta:metaOf(r)}),{headers:cors});
     }
     const guess = String(body.guess||'').slice(0,60);
     const answers = (Array.isArray(body.answers)?body.answers:[]).slice(0,8).map(a=>a==null?null:String(a).slice(0,60));
     if (!guess || !answers.some(Boolean)) return new Response(JSON.stringify({index:-1}),{headers:cors});
-    const prompt = `Family Feud answer judging. Guess: "${guess}". Board answers: ${answers.map((a,i)=>a?i+': '+a:null).filter(Boolean).join('; ')}. Reply with ONLY the index number if the guess means the same thing as that board answer (synonym, euphemism, homophone or speech-recognition variant, spelling or word-form variant, or same topic/action described in more words; slash answers are alternatives, and extra object/context words do not change the action: curse out boss matches CUSS/TELL OFF, sex matches DURING NOOKIE, altar or alter matches THE WEDDING, talking about marriage matches PLAN'G WEDDING/KIDS, sleep matches YAWNS/FALLS ASLEEP). Related but different things do NOT count: fork is not spoon, dog is not cat. If none match, reply -1.`;
-    try {
-      const out = await env.AI.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', {messages:[{role:'user',content:prompt}], max_tokens:64, temperature:0});
-      const text = out.response || out.choices?.[0]?.message?.content || out.result?.response || ''; const m = String(text).match(/-?\d+/);
-      let index = m ? parseInt(m[0],10) : -1;
-      if (!(index>=0 && index<answers.length && answers[index])) index = -1;
-      return new Response(JSON.stringify({index}),{headers:cors});
-    } catch(e) { return new Response(JSON.stringify({index:-1,error:'ai-unavailable',detail:String(e).slice(0,200)}),{status:502,headers:cors}); }
+    const prompt = `Family Feud answer judging. Guess: "${guess}". Board answers: ${answers.map((a,i)=>a?i+': '+a:null).filter(Boolean).join('; ')}. Most guesses match nothing; when in doubt reply -1. Reply with ONLY the index number if the guess clearly means the same thing as that board answer (synonym, euphemism, homophone or speech-recognition variant, spelling or word-form variant, or same topic/action described in more words; slash answers are alternatives, and extra object/context words do not change the action: curse out boss matches CUSS/TELL OFF, sex matches DURING NOOKIE, altar or alter matches THE WEDDING, talking about marriage matches PLAN'G WEDDING/KIDS, sleep matches YAWNS/FALLS ASLEEP). Related but different things do NOT count: fork is not spoon, dog is not cat. The guess must name the same action or thing, not something merely associated with it: not its contents or container (money is not WALLET), not a step before or after it (flirting is not KISSING, find a new job is not CUSS/TELL OFF), and not a part or place of a different answer (altar belongs to THE WEDDING, not PROPOSAL). If none match, reply -1.`;
+    const r = await runModel(env, prompt, { maxTokens: 16, temperature: 0 });
+    const m = r.text.match(/-?\d+/);
+    if (!m) return new Response(JSON.stringify({index:-1,error:'judge-empty',meta:metaOf(r)}),{status:502,headers:cors});
+    let index = parseInt(m[0],10);
+    if (!(index>=0 && index<answers.length && answers[index])) index = -1;
+    return new Response(JSON.stringify({index,meta:metaOf(r)}),{headers:cors});
   }
 };
