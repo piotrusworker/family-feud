@@ -32,7 +32,7 @@ const norm=t=>t.toLowerCase().replace(/[^a-z0-9 ]/g,'').split(' ').filter(w=>w&&
 const ALIASES=[['phone','cell','cellphone','mobile','telephone'],['couch','sofa'],['car','automobile'],['tv','television'],['fridge','refrigerator'],['bike','bicycle'],['kid','child'],['kids','children'],['mom','mother'],['dad','father'],['photo','picture'],['movie','film'],['cash','money'],['job','work'],['house','home'],['store','shop'],['soda','pop'],['fries','french fries'],['sneakers','tennis shoes'],['glasses','eyeglasses'],['purse','handbag'],['trash','garbage'],['toilet','bathroom'],['doctor','physician'],['cop','police'],['plane','airplane'],['boat','ship'],['dog','puppy'],['cat','kitten']];
 const aliasNorm=t=>{t=norm(t);for(const group of ALIASES)for(const w of group)t=t.replace(new RegExp('\\b'+w+'\\b','g'),group[0]);return t};
 const match=(g,a)=>{g=aliasNorm(g);a=aliasNorm(a);const gc=g.replace(/ /g,''),ac=a.replace(/ /g,'');return !!g&&(g==a||gc==ac||(g.length>2&&(' '+a+' ').includes(' '+g+' '))||(' '+g+' ').includes(' '+a+' '))};
-const rand=()=>D[Math.random()*D.length|0];
+const rand=()=>{const p=D.filter(b=>b[2]=='s27-8');const pool=(p.length&&Math.random()<.85)?p:D;return pool[Math.random()*pool.length|0]};
 const bar=(f,l)=>`<div class="bar"><input id="g" autocomplete="off" placeholder="Your answer" aria-label="Your answer" onkeydown="if(event.key=='Enter')${f}()"><button class="go" onclick="${f}()">${l}</button></div>`;
 const take=()=>{const g=$('g').value.trim();$('g').value='';$('g').focus();return g};
 function timer(n,end){clearInterval(tick);left=n;const t=()=>{if($('t'))$('t').textContent=left;if(left--<=0){clearInterval(tick);end()}};t();tick=setInterval(t,1000)}

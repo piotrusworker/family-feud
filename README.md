@@ -12,7 +12,7 @@ Local test: `python3 -m http.server`, then open http://localhost:8000
 Retrieval practice and spacing (rated high utility by Dunlosky et al., 2013, doi:10.1177/1529100612453266), mixed-topic questions (interleaving, rated moderate), and timed rehearsal that mimics the show.
 
 ## Data
-ProtoQA (Boratko et al., 2020), https://github.com/iesl/protoqa-data, CC BY 4.0 (see DATA-LICENSE.txt). Filtered to 3-8 answers with 60-105 total responses. Sourced from fan transcriptions, so expect some errors and older references.
+Priority boards: Season 27 8-answer surveys transcribed at https://mstiescott.neocities.org/feud27_8 (153 boards, tagged `s27-8` in data.json and drawn about 85% of the time). Fallback boards: ProtoQA (Boratko et al., 2020), https://github.com/iesl/protoqa-data, CC BY 4.0 (see DATA-LICENSE.txt). Filtered to 3-8 answers with 60-105 total responses. Sourced from fan transcriptions, so expect some errors and older references.
 
 ## Playing with phones and a TV
 Open the GitHub Pages URL on a laptop connected to the TV. Phones scan the QR code on the Full game screen. Needs internet. Phone links use PeerJS (free public server, peerjs.com), answer matching runs all-MiniLM-L6-v2 in the host browser (first load downloads the model), and speech uses the phone browser's recognition (Chrome or Safari), with one retry and a typed or keyboard-microphone fallback.
