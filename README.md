@@ -31,3 +31,12 @@ Best free option: Cloudflare Workers AI through the small Worker in `worker/`. F
 Alternatives: Gemini Flash-Lite free tier is about 500 requests/day but needs a key, which must live in a server or Worker secret, never in this public page. Groq free tier dropped to about 100 requests/day in Dec 2026, too small as the only judge. Larger local embedding models (mpnet, bge) are 3 to 5 times the download and still cannot judge related-but-different answers like a language model can.
 
 AI teammates answer blind: they receive only the question, revealed answers, and prior guesses, never hidden board answers. The Worker generates their guess by style, then the host judges it separately against the board.
+
+## Game logs
+Each Full game session gets a session id at Start game. With "Automatically upload each game session log to GitHub" on (default, in Game settings), the host uploads the session log through the Worker at each round end, at game end, and about once a minute during play. The Worker commits it to `logs/YYYY/MM/DD/<session>.json` in this repo, updating the same file as the session grows. Events include player and AI actions, AI delays and fast-forwards, guesses, match method and similarities, scores, bank, strikes, and flags for near-miss rejections, out-of-turn buzzes, and too-fast AI.
+
+The GitHub token never goes in the page or repo. It is a Worker secret: create a fine-grained personal access token limited to this repository with Contents read/write, then run `cd worker && wrangler secret put GITHUB_TOKEN` and paste it there (or add the secret in the Cloudflare dashboard under the Worker's Settings). Until that secret exists, uploads return `log-upload-not-configured` and logs stay in the host browser, where Download log still works.
+
+Privacy: this repo is public, so uploaded logs are public, including player names and guesses. Turn the setting off to keep logs local only.
+
+When the team in control is all AI and no human input is needed (board turns, play/pass, steal, or an all-AI face-off), AI delays are skipped and the game fast-forwards. Human-like delays still apply whenever a human is involved in that moment.
