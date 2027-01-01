@@ -22,3 +22,10 @@ One lobby control sets players per team (1 to 8) for both teams together, with a
 The lobby is just the QR code, rosters, Start game, and a Game settings button. Settings hold players per team, the optional extra player, AI answer styles, and an answer timer toggle with length (5 to 30 seconds, default on at 15). The timer runs while a player must answer, including face-off answers, board turns, and the steal guess, and time up counts as a miss.
 
 Phone screens only show what that player can do right now: a buzz button only for the two face-off players, answer inputs only after that player buzzed or their turn came up, Play/Pass only for the face-off winner, and a pushed, desaturated buzz button with a waiting message for everyone else. Phones ask for microphone permission proactively when joining, so the prompt happens in the lobby instead of mid-answer.
+
+## Smart match API (optional, recommended)
+Local MiniLM accepts clear matches above 0.62 similarity and rejects clear misses below 0.42. Near misses in between go to an optional API adjudicator, so quota is only spent on hard calls. Fork for spoon is a related-but-different answer and must stay rejected; the adjudicator prompt says so explicitly.
+
+Best free option: Cloudflare Workers AI through the small Worker in `worker/`. Free allocation is 10,000 Neurons/day, the AI binding needs no API key in the browser or repo, and only near misses call it, so it should last many games per day. Deploy with `cd worker && wrangler deploy`, then paste the workers.dev URL into Game settings, Smart match API URL.
+
+Alternatives: Gemini Flash-Lite free tier is about 500 requests/day but needs a key, which must live in a server or Worker secret, never in this public page. Groq free tier dropped to about 100 requests/day in Dec 2026, too small as the only judge. Larger local embedding models (mpnet, bge) are 3 to 5 times the download and still cannot judge related-but-different answers like a language model can.
