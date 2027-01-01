@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Buzzer</title>
-<style>body{margin:0;padding:20px;background:#0a1450;color:#fff;font:20px system-ui;text-align:center}button,input{font:inherit;width:100%;margin:8px 0;padding:16px;border-radius:16px;border:0;box-sizing:border-box}button{background:#ffc83d;color:#111}#buzz,.pushed{height:28vh;border-radius:50%;width:28vh;font-size:40px}#buzz{background:#ff3348;color:#fff;box-shadow:0 10px 0 #8f1020}.pushed{background:#555;color:#bbb;filter:grayscale(1);transform:translateY(8px);box-shadow:inset 0 8px 18px #0008;opacity:.65}#fallback{background:#fff}#timer{font-size:2rem;font-weight:800;color:#ffc83d;min-height:1.2em}</style>
-<p id="m">Pick your team</p><p id="timer"></p><div id="pick"><input id="name" placeholder="Your name (optional)" autocomplete="name"><button onclick="join(0)">Team 1</button><button onclick="join(1)">Team 2</button></div>
+<style>body{margin:0;padding:20px;background:#0a1450;color:#fff;font:20px system-ui;text-align:center}button,input{font:inherit;width:100%;margin:8px 0;padding:16px;border-radius:16px;border:0;box-sizing:border-box}button{background:#ffc83d;color:#111}#buzz,.pushed{height:28vh;border-radius:50%;width:28vh;font-size:40px}#buzz{background:#ff3348;color:#fff;box-shadow:0 10px 0 #8f1020}.pushed{background:#555;color:#bbb;filter:grayscale(1);transform:translateY(8px);box-shadow:inset 0 8px 18px #0008;opacity:.65}#fallback{background:#fff}#timer{font-size:2rem;font-weight:800;color:#ffc83d;min-height:1.2em}#teamBadge{font-size:1.6rem;font-weight:900;border-radius:99px;padding:10px;margin:0 0 12px;background:#fff2}#teamBadge.t1{background:#7dd3fc;color:#15103a}#teamBadge.t2{background:#fda4af;color:#15103a}</style>
+<p id="teamBadge" hidden></p><p id="m">Pick your team</p><p id="timer"></p><div id="pick"><input id="name" placeholder="Your name (optional)" autocomplete="name"><button onclick="join(0)">Team 1</button><button onclick="join(1)">Team 2</button></div>
 <div id="play" hidden>
 <div id="waitBox" hidden><button class="pushed" disabled aria-disabled="true">Buzz</button><p id="waitMsg">Waiting…</p></div>
 <div id="buzzBox" hidden><button id="buzz" onclick="buzz()">Buzz</button></div>
@@ -9,18 +9,18 @@
 </div>
 <script src="peerjs.min.js"></script>
 <script>
-const $=id=>document.getElementById(id),room=new URLSearchParams(location.search).get('room');let c,recognition,listening=false,voiceAttempts=0,gotResult=false,micAsked=false,micOk=null,state='',timerTick=null,sentLatch=false,lastStateId=null,voiceEndedAt=0,voiceRetryTimer=null;
+const $=id=>document.getElementById(id),room=new URLSearchParams(location.search).get('room');let c,myTeam=null,myName='',recognition,listening=false,voiceAttempts=0,gotResult=false,micAsked=false,micOk=null,state='',timerTick=null,sentLatch=false,lastStateId=null,voiceEndedAt=0,voiceRetryTimer=null;
 const send=m=>c&&c.open?c.send(m):$('m').textContent='Not connected. Reload this page.';
 async function requestMic(){if(micAsked)return;micAsked=true;
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){micOk=false;return}
  try{const stream=await navigator.mediaDevices.getUserMedia({audio:true});stream.getTracks().forEach(t=>t.stop());micOk=true;
   if(state=='lobby')$('m').textContent='Microphone ready. Waiting for the host to start…'}
  catch{micOk=false;if(state)$('m').textContent='Microphone is blocked. You can type, or allow microphone access in browser settings.'}}
-function join(team){requestMic();$('m').textContent='Connecting…';const p=new Peer();p.on('error',()=>$('m').textContent='Could not connect. Scan the code again.');
-p.on('open',()=>{c=p.connect('ffprac-'+room);c.on('open',()=>{send({type:'join',team,name:$('name').value});$('pick').hidden=true;$('play').hidden=false;setState({state:'lobby',msg:'Team '+(team+1)+' ready. Waiting for the host to start…'});if(micOk===false)$('m').textContent+=' Microphone is blocked, so typing or keyboard mic will be your fallback.'});c.on('data',setState);c.on('close',()=>setState({state:'waiting',msg:'Disconnected. Reload this page.'}))})}
+function showTeam(team,name){myTeam=team;if(name!=null)myName=name;const b=$('teamBadge');b.hidden=false;b.className='t'+(team+1);b.id='teamBadge';b.textContent='Team '+(team+1)+(myName?' · '+myName:'')}function join(team){showTeam(team,$('name').value.trim());requestMic();$('m').textContent='Connecting…';const p=new Peer();p.on('error',()=>$('m').textContent='Could not connect. Scan the code again.');
+p.on('open',()=>{c=p.connect('ffprac-'+room);c.on('open',()=>{send({type:'join',team,name:$('name').value});$('pick').hidden=true;$('play').hidden=false;setState({state:'lobby',msg:'Team '+(team+1)+' ready. Waiting for the host to start…'});if(micOk===false)$('m').textContent+=' Microphone is blocked, so typing or keyboard mic will be your fallback.'});c.on('data',setState);setInterval(()=>{try{if(c&&c.open)c.send({type:'sync'})}catch{}},3000);c.on('close',()=>setState({state:'waiting',msg:'Disconnected. Reload this page.'}))})}
 function show(id){['waitBox','buzzBox','answerBox','chooseBox'].forEach(x=>$(x).hidden=x!=id)}
 function stopVoice(){clearTimeout(voiceRetryTimer);if(recognition){try{recognition.onresult=recognition.onerror=recognition.onend=null;recognition.abort()}catch{}recognition=null}listening=false;voiceEndedAt=Date.now();if($('talk'))$('talk').textContent='Tap and speak'}
-function setState(d){if(!d||!d.state){if(d&&d.msg)$('m').textContent=d.msg;return}
+function setState(d){if(d&&d.team!=null)showTeam(d.team,d.name);if(!d||!d.state){if(d&&d.msg)$('m').textContent=d.msg;return}
  const prev=state,newTurn=d.stateId!=null&&d.stateId!==lastStateId;if(d.stateId!=null)lastStateId=d.stateId;state=d.state;$('m').textContent=d.msg||'';
  clearInterval(timerTick);let left=d.timer;$('timer').textContent=left!=null?'⏱ '+left:'';
  if(left!=null)timerTick=setInterval(()=>{left--;$('timer').textContent=left>0?'⏱ '+left:'';if(left<=0)clearInterval(timerTick)},1000);
