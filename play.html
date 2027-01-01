@@ -9,7 +9,7 @@
 </div>
 <script src="peerjs.min.js"></script>
 <script>
-const $=id=>document.getElementById(id),room=new URLSearchParams(location.search).get('room');let c,recognition,listening=false,voiceAttempts=0,gotResult=false,micAsked=false,micOk=null,state='',timerTick=null;
+const $=id=>document.getElementById(id),room=new URLSearchParams(location.search).get('room');let c,recognition,listening=false,voiceAttempts=0,gotResult=false,micAsked=false,micOk=null,state='',timerTick=null,sentLatch=false,lastStateId=null,voiceEndedAt=0,voiceRetryTimer=null;
 const send=m=>c&&c.open?c.send(m):$('m').textContent='Not connected. Reload this page.';
 async function requestMic(){if(micAsked)return;micAsked=true;
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){micOk=false;return}
@@ -19,37 +19,42 @@ async function requestMic(){if(micAsked)return;micAsked=true;
 function join(team){requestMic();$('m').textContent='Connecting…';const p=new Peer();p.on('error',()=>$('m').textContent='Could not connect. Scan the code again.');
 p.on('open',()=>{c=p.connect('ffprac-'+room);c.on('open',()=>{send({type:'join',team,name:$('name').value});$('pick').hidden=true;$('play').hidden=false;setState({state:'lobby',msg:'Team '+(team+1)+' ready. Waiting for the host to start…'});if(micOk===false)$('m').textContent+=' Microphone is blocked, so typing or keyboard mic will be your fallback.'});c.on('data',setState);c.on('close',()=>setState({state:'waiting',msg:'Disconnected. Reload this page.'}))})}
 function show(id){['waitBox','buzzBox','answerBox','chooseBox'].forEach(x=>$(x).hidden=x!=id)}
+function stopVoice(){clearTimeout(voiceRetryTimer);if(recognition){try{recognition.onresult=recognition.onerror=recognition.onend=null;recognition.abort()}catch{}recognition=null}listening=false;voiceEndedAt=Date.now();if($('talk'))$('talk').textContent='Tap and speak'}
 function setState(d){if(!d||!d.state){if(d&&d.msg)$('m').textContent=d.msg;return}
- const prev=state;state=d.state;$('m').textContent=d.msg||'';
+ const prev=state,newTurn=d.stateId!=null&&d.stateId!==lastStateId;if(d.stateId!=null)lastStateId=d.stateId;state=d.state;$('m').textContent=d.msg||'';
  clearInterval(timerTick);let left=d.timer;$('timer').textContent=left!=null?'⏱ '+left:'';
  if(left!=null)timerTick=setInterval(()=>{left--;$('timer').textContent=left>0?'⏱ '+left:'';if(left<=0)clearInterval(timerTick)},1000);
+ if(state!='answer')stopVoice();
  if(state=='buzz')show('buzzBox');
- else if(state=='answer'){show('answerBox');if(prev!='answer'){$('t').value='';voiceAttempts=0}}
+ else if(state=='answer'){show('answerBox');if(prev!='answer'||newTurn){$('t').value='';voiceAttempts=0;sentLatch=false}}
  else if(state=='choose')show('chooseBox');
  else{show('waitBox');$('waitMsg').textContent=d.msg||'Waiting…'}}
 function buzz(){send({type:'buzz'});setState({state:'waiting',msg:'Buzzed. Waiting to see who was first…'})}
 function choose(play){send({type:'choose',play});setState({state:'waiting',msg:play?'You chose to play. Waiting…':'You passed. Waiting…'})}
-function answer(){const text=$('t').value.trim();if(text){send({type:'answer',text});$('t').value='';voiceAttempts=0;setState({state:'waiting',msg:'Answer sent. Waiting…'})}}
+function answer(){const text=$('t').value.trim();if(text&&!sentLatch){sentLatch=true;stopVoice();send({type:'answer',text});$('t').value='';voiceAttempts=0;setState({state:'waiting',msg:'Answer sent. Waiting…',stateId:lastStateId})}}
 function keyboardMic(){$('m').textContent='Type below, or tap the microphone on your keyboard and speak.';$('t').focus()}
 function voiceFallback(reason){listening=false;$('talk').textContent='Tap and speak';$('m').textContent=reason+' Type below, or tap the microphone on your keyboard.';$('t').focus()}
 let voiceTimer,voiceSeq=0;
-function talk(){if(listening&&recognition){try{recognition.stop()}catch{}return}
+function talk(){if(sentLatch||state!='answer')return;
+ if(listening&&recognition){try{recognition.stop()}catch{}return}
+ const wait=Math.max(0,800-(Date.now()-voiceEndedAt));
+ if(wait>0){$('m').textContent='Getting the microphone ready…';clearTimeout(voiceRetryTimer);voiceRetryTimer=setTimeout(talk,wait);return}
  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!R)return voiceFallback('Voice answering is not supported in this browser.');
  gotResult=false;const seq=++voiceSeq;let settled=false;recognition=new R();recognition.lang='en-US';recognition.continuous=false;recognition.interimResults=true;recognition.maxAlternatives=3;
- const finish=code=>{if(settled||seq!==voiceSeq)return;settled=true;clearTimeout(voiceTimer);listening=false;$('talk').textContent='Tap and speak';
-  if(gotResult)return;
+ const finish=code=>{if(settled||seq!==voiceSeq)return;settled=true;clearTimeout(voiceTimer);listening=false;voiceEndedAt=Date.now();recognition=null;$('talk').textContent='Tap and speak';
+  if(gotResult||sentLatch||state!='answer')return;
   if(code=='aborted'){$('m').textContent='Voice stopped. Tap and speak to try again.';return}
   if(code=='not-allowed'||code=='service-not-allowed')return voiceFallback('Microphone permission is blocked. Allow microphone access for this site in browser settings, then try again.');
   if($('t').value.trim()){gotResult=true;voiceAttempts=0;answer();return}
-  if(voiceAttempts<1){voiceAttempts++;$('m').textContent='Did not catch that. Retrying once…';setTimeout(()=>{if(seq===voiceSeq&&!listening)talk()},650);return}
+  if(voiceAttempts<2){voiceAttempts++;$('m').textContent='Did not catch that. Retrying…';voiceRetryTimer=setTimeout(()=>{if(seq===voiceSeq&&!listening&&state=='answer'&&!sentLatch)talk()},900);return}
   voiceAttempts=0;voiceFallback('Did not catch that.')};
  recognition.onstart=()=>{if(seq!==voiceSeq)return;listening=true;$('talk').textContent='Listening… tap to stop';$('m').textContent='Listening… speak now.';
-  clearTimeout(voiceTimer);voiceTimer=setTimeout(()=>{try{recognition.stop()}catch{}finish('timeout')},10000)};
- recognition.onresult=e=>{if(seq!==voiceSeq)return;let interim='',final='';for(const r of e.results){if(r.isFinal)final+=r[0].transcript;else interim+=r[0].transcript}
+  clearTimeout(voiceTimer);voiceTimer=setTimeout(()=>{try{recognition&&recognition.stop()}catch{}setTimeout(()=>finish('timeout'),1200)},10000)};
+ recognition.onresult=e=>{if(seq!==voiceSeq||gotResult||sentLatch)return;let interim='',final='';for(const r of e.results){if(r.isFinal)final+=r[0].transcript;else interim+=r[0].transcript}
   $('t').value=(final||interim).trim();$('m').textContent='Heard: '+$('t').value;
-  if(final.trim()&&!gotResult){gotResult=true;voiceAttempts=0;clearTimeout(voiceTimer);listening=false;$('talk').textContent='Tap and speak';answer()}};
- recognition.onerror=e=>finish(e.error||'unknown');
+  if(final.trim()){gotResult=true;voiceAttempts=0;clearTimeout(voiceTimer);listening=false;voiceEndedAt=Date.now();answer()}};
+ recognition.onerror=e=>{const code=e.error||'unknown';if(code=='no-speech'||code=='network'||code=='audio-capture')setTimeout(()=>finish(code),350);else finish(code)};
  recognition.onend=()=>finish(gotResult?'done':'no-speech');
- try{recognition.start()}catch(err){finish('start-failed')}}
+ try{recognition.start()}catch(err){voiceEndedAt=Date.now();setTimeout(()=>finish('start-failed'),500)}}
 </script>
