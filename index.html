@@ -22,7 +22,7 @@ h2{text-align:center;font-size:clamp(1.2rem,4vw,1.8rem);line-height:1.25;margin:
 #msg,#x{text-align:center}#msg{font-weight:600;min-height:1.6em;color:#ffdc85}#x{font-size:2.2rem;color:#ff4d5e;font-weight:800;min-height:1.5em}
 #pop{position:fixed;inset:0;display:none;place-items:center;font:800 min(60vw,360px) Outfit,sans-serif;color:#ff3348;pointer-events:none}#pop.show{display:grid;animation:pop .8s forwards}@keyframes pop{0%{transform:scale(2);opacity:0}20%{transform:scale(1);opacity:1}80%{opacity:1}100%{opacity:0}}
 .why{background:#fff;color:#111a44;border-radius:18px;padding:4px 20px 14px}.why h3{margin:12px 0 0}
-.roster{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;text-align:left}.roster h3{text-align:center}.player{display:flex;gap:6px;align-items:center;background:#ffffff14;border-radius:12px;padding:8px;margin:6px 0}.player span{flex:1}.player button{padding:6px 10px}.player select,select{font:inherit;border-radius:99px;padding:8px}
+#ansTimer{text-align:center;font-size:2rem;font-weight:800;min-height:1.2em;color:#ffc83d}.settings{background:#ffffff14;border-radius:16px;padding:12px;margin:12px 0;text-align:left}.settings label{display:block;margin:10px 0}.source{text-align:center;color:#9dbbff;font-size:.85em;margin:4px}.roster{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;text-align:left}.roster h3{text-align:center}.player{display:flex;gap:6px;align-items:center;background:#ffffff14;border-radius:12px;padding:8px;margin:6px 0}.player span{flex:1}.player button{padding:6px 10px}.player select,select{font:inherit;border-radius:99px;padding:8px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media(min-width:1300px){body{font-size:22px}main{max-width:1200px}}
 </style></head><body><main><nav id="nav"></nav><p id="about" style="text-align:center;margin:10px 0 0;color:#cdd9ff"></p><p id="ai" style="text-align:center;font-size:14px">Loading smart answer matching…</p><section id="s"><p>Loading surveys…</p></section></main><div id="pop" aria-hidden="true">✕</div>
@@ -37,14 +37,14 @@ const norm=t=>t.toLowerCase().replace(/[^a-z0-9 ]/g,'').split(' ').filter(w=>w&&
 const ALIASES=[['phone','cell','cellphone','mobile','telephone'],['couch','sofa'],['car','automobile'],['tv','television'],['fridge','refrigerator'],['bike','bicycle'],['kid','child'],['kids','children'],['mom','mother'],['dad','father'],['photo','picture'],['movie','film'],['cash','money'],['job','work'],['house','home'],['store','shop'],['soda','pop'],['fries','french fries'],['sneakers','tennis shoes'],['glasses','eyeglasses'],['purse','handbag'],['trash','garbage'],['toilet','bathroom'],['doctor','physician'],['cop','police'],['plane','airplane'],['boat','ship'],['dog','puppy'],['cat','kitten']];
 const aliasNorm=t=>{t=norm(t);for(const group of ALIASES)for(const w of group)t=t.replace(new RegExp('\\b'+w+'\\b','g'),group[0]);return t};
 const match=(g,a)=>{g=aliasNorm(g);a=aliasNorm(a);const gc=g.replace(/ /g,''),ac=a.replace(/ /g,'');return !!g&&(g==a||gc==ac||(g.length>2&&(' '+a+' ').includes(' '+g+' '))||(' '+g+' ').includes(' '+a+' '))};
-const rand=()=>{const p=D.filter(b=>b[2]=='s27-8');const pool=(p.length&&Math.random()<.85)?p:D;return pool[Math.random()*pool.length|0]};
+const rand=()=>{const p=D.filter(b=>b[2]=='s27-8'),f=D.filter(b=>b[2]!='s27-8'&&b[1].length>=6);const pool=(p.length&&Math.random()<.92)?p:(f.length?f:D);return pool[Math.random()*pool.length|0]};
 const bar=(f,l)=>`<div class="bar"><input id="g" autocomplete="off" placeholder="Your answer" aria-label="Your answer" onkeydown="if(event.key=='Enter')${f}()"><button class="go" onclick="${f}()">${l}</button></div>`;
 const take=()=>{const g=$('g').value.trim();$('g').value='';$('g').focus();return g};
 function timer(n,end){clearInterval(tick);left=n;const t=()=>{if($('t'))$('t').textContent=left;if(left--<=0){clearInterval(tick);end()}};t();tick=setInterval(t,1000)}
 const ABOUT={'Full game':'Play one board as two teams: three strikes, then the other side can steal.','Face-off':'The opening duel of every round on the show: two players race to buzz, and the higher-ranked answer wins control. Practice only that moment here.','Recall drill':'Solo memory practice with no strikes. Boards you miss come back for review.','Fast Money':'The bonus round: two players, five questions, against the clock, aiming for 200 points.','Strategy':'What past surveys suggest about how to answer, and how to practice.'};
 function hideX(){const p=$('pop');if(p)p.classList.remove('show')}
-function go(m){hideX();mode=m;$('about').textContent=ABOUT[m];clearInterval(tick);[...$('nav').children].forEach(b=>b.className=b.textContent==m?'on':'');playing=false;over=true;d={};m=='Fast Money'?fast():m=='Strategy'?guide():m=='Full game'?lobby():round()}
-let peer,room,conns=[],playing=false,scores=[0,0],turn_=0,d={},busy=false,ai,bots=[],botSeq=0,turnPtr=[0,0],facePtr=[0,0],aiTimer,aiToken=0,teamSizes=[3,3],teamBase=3,extraTeam=-1;const MAX_TEAM=8;
+function go(m){hideX();stopAnswerTimer();mode=m;$('about').textContent=ABOUT[m];clearInterval(tick);[...$('nav').children].forEach(b=>b.className=b.textContent==m?'on':'');playing=false;over=true;d={};m=='Fast Money'?fast():m=='Strategy'?guide():m=='Full game'?lobby():round()}
+let peer,room,conns=[],playing=false,scores=[0,0],turn_=0,d={},busy=false,ai,bots=[],botSeq=0,turnPtr=[0,0],facePtr=[0,0],aiTimer,aiToken=0,teamSizes=[3,3],teamBase=3,extraTeam=-1,stealPlayer=null,ansTick=null,ansLeft=null,showSettings=false;const MAX_TEAM=8;let settings={timerOn:true,timerSecs:15,...(store.get().settings||{})};
 const BOT_NAMES=['Bee','Pepper','Grandma Jo','Skye','Uncle Ray','Moxie','Professor','Sunny','Pickle','Nova'];
 const BOT_STYLES={Obvious:{miss:.05,rank:0,delay:1800},Safe:{miss:.12,rank:1,delay:2600},Wildcard:{miss:.3,rank:3,delay:2200},Grandparent:{miss:.18,rank:2,delay:3400},Teen:{miss:.22,rank:2,delay:1500},Chaotic:{miss:.45,rank:4,delay:1200}};
 import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5').then(t=>t.pipeline('feature-extraction','Xenova/all-MiniLM-L6-v2',{dtype:'q8'})).then(p=>{ai=p;note()}).catch(()=>note('Smart matching unavailable; tap a tile to award it.'));
@@ -55,32 +55,49 @@ async function find(g,list,used){let i=list.findIndex((a,i)=>!used[i]&&match(g,a
 function connect(){if(!window.Peer)return;room=Math.random().toString(36).slice(2,6).toUpperCase();peer=new Peer('ffprac-'+room);
  peer.on('open',()=>{if(mode=='Full game'&&!playing)lobby()});
  peer.on('connection',c=>{conns.push(c);c.on('data',m=>phone(c,m));c.on('close',()=>{conns=conns.filter(x=>x!=c);count()})})}
-const say=m=>conns.forEach(c=>c.send({msg:m}));
+const say=m=>broadcastState();
 const roster=t=>[...conns.filter(c=>c.team===t).map((c,i)=>({kind:'human',name:c.name||`Phone ${i+1}`,team:t,conn:c})),...bots.filter(b=>b.team===t).map(b=>({kind:'ai',name:b.name,team:t,bot:b}))];
 function setStatus(t,team){const e=$('status');if(!e)return;e.textContent=t;e.className=team===0?'t1':team===1?'t2':'';e.id='status';flash(e)}
 function flash(e){if(!e)return;e.classList.remove('flash');void e.offsetWidth;e.classList.add('flash')}
 function logEvent(t){const e=$('log');if(!e)return;const li=document.createElement('li');li.textContent=t;e.prepend(li);while(e.children.length>3)e.lastChild.remove()}
 function humanDelay(style,kind){const m={Obvious:.8,Safe:1,Wildcard:.9,Grandparent:1.5,Teen:.7,Chaotic:.6}[style]||1;const base=kind=='buzz'?700+Math.random()*1600:1600+Math.random()*3200;return base*m+(Math.random()<.12?1800:0)}
 function count(){if($('count'))$('count').textContent=[0,1].map(t=>`Team ${t+1}: ${roster(t).length} players`).join(' | ');renderRoster()}
-function renderRoster(){const el=$('roster');if(!el||playing)return;el.innerHTML=[0,1].map(t=>`<div><h3>Team ${t+1} (${roster(t).length} of ${teamSizes[t]})</h3>${roster(t).map((p,i)=>`<div class="player"><span>${p.kind=='ai'?'🤖':'📱'} ${esc(p.name)}</span>${p.kind=='ai'?`<select aria-label="${esc(p.name)} answer style" onchange="setBotStyle(${p.bot.id},this.value)">${Object.keys(BOT_STYLES).map(s=>`<option ${s==p.bot.style?'selected':''}>${s}</option>`).join('')}</select>`:''}<button onclick="kickPlayer(${t},${i})" aria-label="Kick ${esc(p.name)}">Kick</button></div>`).join('')||'<p>No players yet. AI will fill this team.</p>'}</div>`).join('');const vs=$('teamVs');if(vs)vs.textContent=`Team 1: ${teamSizes[0]} vs Team 2: ${teamSizes[1]}`}
+function renderRoster(){const el=$('roster');if(el&&!playing)el.innerHTML=[0,1].map(t=>`<div><h3>Team ${t+1} (${roster(t).length}/${teamSizes[t]})</h3>${roster(t).map((p,i)=>`<div class="player"><span>${p.kind=='ai'?'🤖':'📱'} ${esc(p.name)}</span><button onclick="kickPlayer(${t},${i})" aria-label="Kick ${esc(p.name)}">✕</button></div>`).join('')||'<p>AI will fill this team.</p>'}</div>`).join('');
+ const st=$('aiStyles');if(st)st.innerHTML=bots.length?bots.map(b=>`<label>${esc(b.name)} (Team ${b.team+1}) <select aria-label="${esc(b.name)} answer style" onchange="setBotStyle(${b.id},this.value)">${Object.keys(BOT_STYLES).map(x=>`<option ${x==b.style?'selected':''}>${x}</option>`).join('')}</select></label>`).join(''):'<p>No AI teammates yet.</p>';
+ const vs=$('teamVs');if(vs)vs.textContent=`${teamSizes[0]}v${teamSizes[1]}`}
 function syncTeamSizes(){teamBase=Math.max(1,Math.min(MAX_TEAM,+teamBase||1));teamSizes=[Math.min(MAX_TEAM,teamBase+(extraTeam===0?1:0)),Math.min(MAX_TEAM,teamBase+(extraTeam===1?1:0))]}
 function setTeamBase(n){teamBase=+n;syncTeamSizes();fillBots()}
 function setExtraTeam(v){extraTeam=+v;syncTeamSizes();fillBots()}
 function addBot(team,style){if(roster(team).length>=MAX_TEAM)return;const styles=Object.keys(BOT_STYLES);bots.push({id:++botSeq,name:BOT_NAMES[(botSeq-1)%BOT_NAMES.length]+(botSeq>BOT_NAMES.length?' '+(Math.floor((botSeq-1)/BOT_NAMES.length)+1):''),team,style:style||styles[(botSeq-1)%styles.length]});count()}
-function fillBots(){[0,1].forEach(t=>{const target=teamSizes[t];while(roster(t).length<target)addBot(t);while(roster(t).length>target&&bots.some(b=>b.team===t))bots.splice(bots.map(b=>b.team).lastIndexOf(t),1)});count();const over=[0,1].filter(t=>roster(t).length>teamSizes[t]);if($('lobbyMsg'))$('lobbyMsg').textContent=over.length?over.map(t=>`Team ${t+1} has more humans than ${teamSizes[t]}, so nobody was removed. Kick someone or raise the team size.`).join(' '):`${teamSizes[0]}v${teamSizes[1]} set. AI filled or trimmed to match.`}
+function fillBots(){[0,1].forEach(t=>{const target=teamSizes[t];while(roster(t).length<target)addBot(t);while(roster(t).length>target&&bots.some(b=>b.team===t))bots.splice(bots.map(b=>b.team).lastIndexOf(t),1)});count();const over=[0,1].filter(t=>roster(t).length>teamSizes[t]);if($('lobbyMsg'))$('lobbyMsg').textContent=over.length?over.map(t=>`Team ${t+1} has more humans than ${teamSizes[t]}, so nobody was removed. Kick someone or raise the team size.`).join(' '):''}
 function setBotStyle(id,style){const b=bots.find(x=>x.id==id);if(b)b.style=style}
 function kickPlayer(team,i){if(playing)return;const p=roster(team)[i];if(!p)return;if(p.kind=='ai')bots=bots.filter(b=>b!==p.bot);else{try{p.conn.send({msg:'You were removed from the lobby.'});p.conn.close()}catch{}conns=conns.filter(c=>c!==p.conn)}count()}
-function phone(c,m){if(m.type=='join'){c.team=m.team?1:0;c.name=String(m.name||'').trim().slice(0,24);return count()}
+function phone(c,m){if(m.type=='join'){c.team=m.team?1:0;c.name=String(m.name||'').trim().slice(0,24);count();return broadcastState()}
  if(over)return;
- if(m.type=='buzz'){if(!d.on||d.who!=null)return;const p=facePlayer(c.team);if(!p||p.kind!='human'||p.conn!==c)return c.send({msg:`${p?p.name:'Your teammate'} is up for the face-off. Wait for your turn.`});
-  d.who=c.team;d.buzzedBy=p;setStatus(`${p.name} buzzed first. ${p.name}, answer now.`,c.team);logEvent(`${p.name} buzzed.`);say(`${p.name} answers`);scheduleAI();return}
+ if(m.type=='buzz'){if(!d.on||d.who!=null)return;const p=facePlayer(c.team);if(!p||p.kind!='human'||p.conn!==c)return broadcastState();
+  d.who=c.team;d.buzzedBy=p;setStatus(`${p.name} buzzed first. ${p.name}, answer now.`,c.team);logEvent(`${p.name} buzzed.`);scheduleAI();return}
+ if(m.type=='choose'){const a=actor();if(d.phase=='choose'&&a&&a.kind=='human'&&a.conn===c)choosePlay(!!m.play);else broadcastState();return}
  if(m.type!='answer')return;
- if(d.phase=='choose')return c.send({msg:'Face-off winner is choosing play or pass.'});
+ if(d.phase=='choose')return broadcastState();
  let allowed=null;
- if(d.on){allowed=d.buzzedBy;if(!allowed||allowed.conn!==c)return c.send({msg:allowed?`${allowed.name} buzzed, so ${allowed.name} answers.`:'Buzz first.'})}
- else if(steal){if(c.team!==turn_)return c.send({msg:'Not your turn. The other team is stealing.'})}
- else{allowed=currentPlayer(turn_);if(!allowed||allowed.kind!='human'||allowed.conn!==c)return c.send({msg:allowed?`It is ${allowed.name}'s turn.`:'Not your turn.'})}
+ if(d.on){allowed=d.buzzedBy;if(!allowed||allowed.conn!==c)return broadcastState()}
+ else if(steal){if(!stealPlayer||stealPlayer.kind!='human'||stealPlayer.conn!==c)return broadcastState()}
+ else{allowed=currentPlayer(turn_);if(!allowed||allowed.kind!='human'||allowed.conn!==c)return broadcastState()}
  const text=String(m.text).slice(0,60);if(mode=='Fast Money'){if($('g'))$('g').value=text;lock()}else submitGuess(text)}
+function actor(){if(d.phase=='choose')return d.winnerPlayer||facePlayer(turn_);if(d.on)return d.buzzedBy;if(steal)return stealPlayer;return currentPlayer(turn_)}
+function broadcastState(){conns.forEach(c=>{let state='waiting',msg='Waiting…';
+ if(!playing){state='lobby';msg=`Team ${(c.team||0)+1} ready. Waiting for the host to start…`}
+ else if(over){msg=d.doneMsg||'Round over. Waiting for the next question…'}
+ else if(d.phase=='choose'){const a=actor();if(a&&a.kind=='human'&&a.conn===c){state='choose';msg='Your team won the face-off. Play or pass?'}else msg=`Waiting for ${a?a.name:'the face-off winner'} to choose play or pass…`}
+ else if(d.on&&d.who==null){const a=facePlayer(0),b=facePlayer(1),me=facePlayer(c.team);if(me&&me.kind=='human'&&me.conn===c){state='buzz';msg='You are up. Buzz when you have an answer.'}else msg=`Waiting for ${a?a.name:'Team 1'} vs ${b?b.name:'Team 2'} to buzz…`}
+ else{const a=actor();if(a&&a.kind=='human'&&a.conn===c){state='answer';msg=steal?`Steal chance: one answer takes ${bank} points.`:(d.on?(d.tries?'Your chance to beat it. Answer now.':'You buzzed first. Answer now.'):'Your turn. Answer now.')}else msg=a?`Waiting for ${a.name} (Team ${a.team+1}) to answer…`:'Waiting…'}
+ try{c.send({state,msg,timer:state=='answer'&&settings.timerOn?ansLeft:null})}catch{}})}
+function stopAnswerTimer(){clearInterval(ansTick);ansTick=null;ansLeft=null;const e=$('ansTimer');if(e)e.textContent=''}
+function armAnswerTimer(){stopAnswerTimer();if(!settings.timerOn||mode!='Full game'||!playing||over||d.phase=='choose'||(d.on&&d.who==null))return;
+ ansLeft=+settings.timerSecs||15;const show=()=>{const e=$('ansTimer');if(e)e.textContent=ansLeft>0?'⏱ '+ansLeft:''};show();
+ ansTick=setInterval(()=>{if(busy)return;ansLeft--;show();broadcastState();if(ansLeft<=0){stopAnswerTimer();aiToken++;clearTimeout(aiTimer);logEvent('Time up.');setStatus('Time up!');apply(-1)}},1000)}
+function toggleSettings(){showSettings=!showSettings;const e=$('settings');if(e)e.hidden=!showSettings}
+function updateSettings(){if($('timerOn'))settings.timerOn=$('timerOn').checked;if($('timerSecs'))settings.timerSecs=+$('timerSecs').value;const s=store.get();s.settings=settings;store.set(s)}
 function currentPlayer(team){const r=roster(team);return r.length?r[turnPtr[team]%r.length]:null}
 function facePlayer(team){const r=roster(team);return r.length?r[facePtr[team]%r.length]:null}
 function botAnswer(bot){const s=BOT_STYLES[bot.style],left=Q[1].map((a,i)=>i).filter(i=>!open[i]);
@@ -88,61 +105,61 @@ function botAnswer(bot){const s=BOT_STYLES[bot.style],left=Q[1].map((a,i)=>i).fi
  if(Math.random()<s.miss){const wrong=rand()[1].map(a=>a[0]).filter(a=>!Q[1].some(x=>match(a,x[0])));return wrong[Math.random()*wrong.length|0]||'pass'}
  const weights=left.map(i=>Math.max(1,Q[1][i][1])/(1+Math.abs(i-s.rank)*2));let pick=Math.random()*weights.reduce((a,b)=>a+b,0);
  for(let k=0;k<left.length;k++){pick-=weights[k];if(pick<=0)return Q[1][left[k]][0]}return Q[1][left[0]][0]}
-function scheduleAI(){clearTimeout(aiTimer);if(mode!='Full game'||over||!playing)return;const token=++aiToken;
- if(d.phase=='choose'){const p=facePlayer(turn_);if(p?.kind=='ai'){logEvent(`${p.name} is deciding: play or pass…`);aiTimer=setTimeout(()=>{if(token===aiToken&&d.phase=='choose')choosePlay(open.filter(x=>x).length>=Q[1].length/2||Math.random()<.75)},humanDelay(p.bot.style,'answer'))}return}
- if(d.on){if(d.who==null){[0,1].forEach(t=>{const p=facePlayer(t);if(p?.kind=='ai')setTimeout(()=>{if(token===aiToken&&d.on&&d.who==null&&!over){d.who=t;d.buzzedBy=p;setStatus(`${p.name} buzzed first. ${p.name} is answering…`,t);logEvent(`${p.name} buzzed.`);say(`${p.name} answers`);scheduleAI()}},humanDelay(p.bot.style,'buzz'))});return}
-  const p=d.buzzedBy;if(p?.kind!='ai')return;logEvent(`${p.name} is thinking…`);aiTimer=setTimeout(()=>aiGuess(p,token),humanDelay(p.bot.style,'answer'));return}
- const p=steal?roster(turn_).find(x=>x.kind=='ai'):currentPlayer(turn_);
- if(p?.kind=='ai'){logEvent(steal?`${p.name}'s team is huddling for the steal…`:`${p.name} is thinking…`);aiTimer=setTimeout(()=>aiGuess(p,token),humanDelay(p.bot.style,'answer')+(steal?1500:0))}}
-async function aiGuess(p,token){if(token!==aiToken||over||busy)return;const g=botAnswer(p.bot);if(!g)return;setStatus(`${p.name} says: “${g}”`,p.team);logEvent(`${p.name} answered “${g}”.`);say(`${p.name} says ${g}`);busy=true;const q=Q,i=await find(g,Q[1],open);busy=false;if(q!==Q||over)return;setTimeout(()=>apply(i),650)}
-function lobby(){hideX();aiToken++;clearTimeout(aiTimer);playing=false;over=true;d={};clearInterval(tick);const url=new URL('play.html?room='+room,location.href).href;
- $('s').innerHTML=`<div class="frame" style="text-align:center"><h2>Join with your phone</h2><div id="qr" style="display:inline-block;background:#fff;padding:12px"></div><p>${room?`Room <b>${room}</b><br>${esc(url)}`:'Connecting. Phones are optional.'}</p><p id="count"></p><div class="roster" id="roster"></div><p><label>Players per team <select id="teamBase" aria-label="Players per team" onchange="setTeamBase(this.value)">${Array.from({length:MAX_TEAM},(_,i)=>i+1).map(n=>`<option value="${n}" ${n==teamBase?'selected':''}>${n}</option>`).join('')}</select></label> <label>One extra player <select id="extraTeam" aria-label="One extra player" onchange="setExtraTeam(this.value)"><option value="-1" ${extraTeam<0?'selected':''}>Neither team</option><option value="0" ${extraTeam===0?'selected':''}>Team 1 gets +1</option><option value="1" ${extraTeam===1?'selected':''}>Team 2 gets +1</option></select></label></p><p><b id="teamVs"></b><br>Both teams change together. Empty spots fill with AI. For 8v7, pick 7 per team and give Team 1 the extra player. <button onclick="fillBots()">Fill empty spots with AI</button></p><p id="lobbyMsg" aria-live="polite"></p><p>Choose each AI teammate's answer style above. Kick anyone, human or AI, before starting.</p><button class="go" onclick="startGame()">Start game</button></div>`;
- if(room&&window.QRCode)new QRCode($('qr'),{text:url,width:220,height:220});count()}
+function scheduleAI(){clearTimeout(aiTimer);if(mode!='Full game'||over||!playing){broadcastState();return}armAnswerTimer();const token=++aiToken;
+ if(d.phase=='choose'){const p=actor();if(p?.kind=='ai'){logEvent(`${p.name} is deciding: play or pass…`);aiTimer=setTimeout(()=>{if(token===aiToken&&d.phase=='choose')choosePlay(open.filter(x=>x).length>=Q[1].length/2||Math.random()<.75)},humanDelay(p.bot.style,'answer'))}broadcastState();return}
+ if(d.on){if(d.who==null){[0,1].forEach(t=>{const p=facePlayer(t);if(p?.kind=='ai')setTimeout(()=>{if(token===aiToken&&d.on&&d.who==null&&!over){d.who=t;d.buzzedBy=p;setStatus(`${p.name} buzzed first. ${p.name} is answering…`,t);logEvent(`${p.name} buzzed.`);scheduleAI()}},humanDelay(p.bot.style,'buzz'))});broadcastState();return}
+  const p=d.buzzedBy;if(p?.kind!='ai'){broadcastState();return}logEvent(`${p.name} is thinking…`);aiTimer=setTimeout(()=>aiGuess(p,token),humanDelay(p.bot.style,'answer'));return}
+ const p=steal?stealPlayer:currentPlayer(turn_);
+ if(p?.kind=='ai'){logEvent(steal?`${p.name}'s team is huddling for the steal…`:`${p.name} is thinking…`);aiTimer=setTimeout(()=>aiGuess(p,token),humanDelay(p.bot.style,'answer')+(steal?1500:0))}broadcastState()}
+async function aiGuess(p,token){if(token!==aiToken||over||busy)return;stopAnswerTimer();const g=botAnswer(p.bot);if(!g)return;setStatus(`${p.name} says: “${g}”`,p.team);logEvent(`${p.name} answered “${g}”.`);say(`${p.name} says ${g}`);busy=true;const q=Q,i=await find(g,Q[1],open);busy=false;if(q!==Q||over)return;setTimeout(()=>apply(i),650)}
+function lobby(){hideX();stopAnswerTimer();aiToken++;clearTimeout(aiTimer);playing=false;over=true;d={};clearInterval(tick);const url=new URL('play.html?room='+room,location.href).href;
+ $('s').innerHTML=`<div class="frame" style="text-align:center"><h2>Join with your phone</h2><div id="qr" style="display:inline-block;background:#fff;padding:10px"></div><p>Room <b>${room||'…'}</b></p><p id="count"></p><div class="roster" id="roster"></div><p id="lobbyMsg" aria-live="polite"></p><p><button class="go" style="font-size:1.2em;padding:14px 34px" onclick="startGame()">Start game</button> <button onclick="toggleSettings()">⚙ Game settings</button></p><div class="settings" id="settings" ${showSettings?'':'hidden'}><h3 style="margin:4px 0">Game settings</h3><p><b id="teamVs"></b></p><label>Players per team <select id="teamBase" aria-label="Players per team" onchange="setTeamBase(this.value)">${Array.from({length:MAX_TEAM},(_,i)=>i+1).map(n=>`<option value="${n}" ${n==teamBase?'selected':''}>${n}</option>`).join('')}</select></label><label>One extra player <select id="extraTeam" aria-label="One extra player" onchange="setExtraTeam(this.value)"><option value="-1" ${extraTeam<0?'selected':''}>Neither team</option><option value="0" ${extraTeam===0?'selected':''}>Team 1 gets +1</option><option value="1" ${extraTeam===1?'selected':''}>Team 2 gets +1</option></select></label><label><input type="checkbox" id="timerOn" ${settings.timerOn?'checked':''} onchange="updateSettings()"> Answer timer</label><label>Seconds to answer <select id="timerSecs" aria-label="Seconds to answer" onchange="updateSettings()">${[5,10,15,20,30].map(n=>`<option value="${n}" ${n==settings.timerSecs?'selected':''}>${n}</option>`).join('')}</select></label><h4>AI answer styles</h4><div id="aiStyles"></div><p>Empty spots fill with AI. ✕ kicks a player before the game.</p></div></div>`;
+ if(room&&window.QRCode)new QRCode($('qr'),{text:url,width:190,height:190});count();broadcastState()}
 function startGame(){syncTeamSizes();fillBots();if(!roster(0).length||!roster(1).length){if($('lobbyMsg'))$('lobbyMsg').textContent='Each team needs at least one player. Add a phone or AI teammate.';return}playing=true;scores=[0,0];turnPtr=[0,0];round()}
-function endGame(){hideX();aiToken++;clearTimeout(aiTimer);playing=false;over=true;d={};clearInterval(tick);say('Game over');const w=scores[0]==scores[1]?'It’s a tie':`Team ${scores[0]>scores[1]?1:2} wins`;
- card(w,`Team 1: ${scores[0]} | Team 2: ${scores[1]}`,'Back to lobby','lobby()')}
+function endGame(){hideX();stopAnswerTimer();aiToken++;clearTimeout(aiTimer);playing=false;over=true;clearInterval(tick);const w=scores[0]==scores[1]?'It’s a tie':`Team ${scores[0]>scores[1]?1:2} wins`;
+ d={doneMsg:w};broadcastState();card(w,`Team 1: ${scores[0]} | Team 2: ${scores[1]}`,'Back to lobby','lobby()')}
 function round(){const s=store.get(),due=mode=='Recall drill'&&Object.keys(s).find(k=>s[k].due<=Date.now());
- Q=(due&&Math.random()<.6&&D.find(x=>x[0]==due))||rand();open=Q[1].map(()=>0);strikes=bank=0;steal=over=false;d={on:mode!='Recall drill',who:null,best:null,tries:0,buzzedBy:null,phase:'face'};
+ Q=(due&&Math.random()<.6&&D.find(x=>x[0]==due))||rand();open=Q[1].map(()=>0);strikes=bank=0;steal=over=false;stealPlayer=null;d={on:mode!='Recall drill',who:null,best:null,tries:0,buzzedBy:null,winnerPlayer:null,phase:'face'};
  const full=mode=='Full game';
- $('s').innerHTML=`${full?`<h2 id="score">Team 1: ${scores[0]} | Team 2: ${scores[1]}</h2>`:''}<div class="frame"><div class="bank" id="bank">0</div><h2>${esc(Q[0])}</h2><div class="grid">${Q[1].map((a,i)=>`<div class="tile" id="a${i}" onclick="award(${i})"><div class="flip"><div class="face">${i+1}</div><div class="face back"><span>${esc(a[0])}</span><b>${a[1]}</b></div></div></div>`).join('')}</div><div id="x"></div></div><div id="status" aria-live="polite">${d.on?`Face-off: ${full?esc(facePlayer(0)?.name||'Team 1')+' vs '+esc(facePlayer(1)?.name||'Team 2')+'. Buzz!':'Buzz!'}`:'Name every answer you can.'}</div><ul id="log"></ul><div id="msg" aria-live="polite"></div><div id="ctl">${full?'':bar('guess','Answer')}<p><button onclick="finish('Round ended.')">Reveal board</button> ${full?'<button onclick="endGame()">End game</button>':''}</p></div>`;say(d.on?'Face-off: buzz!':'Answer away');scheduleAI()}
+ $('s').innerHTML=`${full?`<h2 id="score">Team 1: ${scores[0]} | Team 2: ${scores[1]}</h2>`:''}<div class="frame"><div class="bank" id="bank">0</div><p class="source">${Q[2]=='s27-8'?'Season 27 survey':'Practice survey'}</p><h2>${esc(Q[0])}</h2><div id="ansTimer" aria-live="polite"></div><div class="grid">${Q[1].map((a,i)=>`<div class="tile" id="a${i}" onclick="award(${i})"><div class="flip"><div class="face">${i+1}</div><div class="face back"><span>${esc(a[0])}</span><b>${a[1]}</b></div></div></div>`).join('')}</div><div id="x"></div></div><div id="status" aria-live="polite">${d.on?`Face-off: ${full?esc(facePlayer(0)?.name||'Team 1')+' vs '+esc(facePlayer(1)?.name||'Team 2')+'. Buzz!':'Buzz!'}`:'Name every answer you can.'}</div><ul id="log"></ul><div id="msg" aria-live="polite"></div><div id="ctl">${full?'':bar('guess','Answer')}<p><button onclick="finish('Round ended.')">Reveal board</button> ${full?'<button onclick="endGame()">End game</button>':''}</p></div>`;scheduleAI()}
 function flip(i){if(!open[i]){open[i]=1;const e=$('a'+i);if(e)e.classList.add('open');bank+=Q[1][i][1];if(e){e.classList.add('just');setTimeout(()=>e.classList.remove('just'),1600)}if($('bank')){$('bank').textContent=bank;flash($('bank'))}}}
 let xTimer;function miss(){const p=$('pop');clearTimeout(xTimer);p.classList.remove('show');void p.offsetWidth;p.classList.add('show');xTimer=setTimeout(hideX,850)}
 async function guess(){if(!$('g'))return;submitGuess(take())}
-async function submitGuess(g){if(over||busy||!g)return;busy=true;const q=Q,i=await find(g,Q[1],open);busy=false;if(q!==Q||over)return;logEvent(`Answer: “${g}”`);apply(i)}
+async function submitGuess(g){if(over||busy||!g)return;stopAnswerTimer();busy=true;const q=Q,i=await find(g,Q[1],open);busy=false;if(q!==Q||over)return;logEvent(`Answer: “${g}”`);apply(i)}
 function award(i){if(!over&&!open[i])apply(i)}
 function apply(i){
  if(d.on){const t=d.who??0;const p=d.buzzedBy;i>=0?flip(i):miss();d.tries++;
-  if(i>=0&&(!d.best||i<d.best.i))d.best={i,t};
+  if(i>=0&&(!d.best||i<d.best.i)){d.best={i,t};d.winnerPlayer=p}
   logEvent(i>=0?`${p?p.name:'Team '+(t+1)} found #${i+1}.`:`${p?p.name:'Team '+(t+1)} missed.`);
   if(i!=0&&!(d.tries>=2&&d.best)){
    if(d.tries>=2){d.tries=0;d.best=null;d.who=null;d.buzzedBy=null;facePtr=[facePtr[0]+1,facePtr[1]+1];
-    setStatus(`Both missed. Next pair: ${esc(facePlayer(0)?.name||'Team 1')} vs ${esc(facePlayer(1)?.name||'Team 2')}. Buzz!`);say('Buzz!')}
+    setStatus(`Both missed. Next pair: ${esc(facePlayer(0)?.name||'Team 1')} vs ${esc(facePlayer(1)?.name||'Team 2')}. Buzz!`)}
    else{const other=1-t;d.who=null;d.buzzedBy=null;
     // other designated player answers without buzzing; auto-arm them
     d.who=other;d.buzzedBy=facePlayer(other);
-    setStatus(`${d.buzzedBy?d.buzzedBy.name:'Team '+(other+1)}, your chance to beat it. Answer now.`,other);say(`Team ${other+1} answers`)}
+    setStatus(`${d.buzzedBy?d.buzzedBy.name:'Team '+(other+1)}, your chance to beat it. Answer now.`,other)}
    scheduleAI();return}
   turn_=d.best.t;d.on=false;facePtr=[facePtr[0]+1,facePtr[1]+1];turnPtr=[facePtr[0],facePtr[1]];
   if(mode=='Face-off')return finish(`Team ${turn_+1} wins the face-off.`);
   if(open.every(x=>x))return win(turn_,'Board cleared!');
   d.phase='choose';setStatus(`Team ${turn_+1} won the face-off. Play or pass?`,turn_);
   $('ctl').innerHTML=`<p style="text-align:center"><button class="go" onclick="choosePlay(true)">Play</button> <button onclick="choosePlay(false)">Pass</button> <button onclick="endGame()">End game</button></p>`;
-  say(`Team ${turn_+1}: play or pass`);scheduleAI();return}
+  scheduleAI();return}
  i>=0?flip(i):miss();
  const acting=turn_;if(mode=='Full game'&&!steal)turnPtr[acting]++;
  const full=mode=='Full game';
  if(steal)return i>=0?win(turn_,'Steal succeeded!'):win(1-turn_,'Steal failed.');
  if(open.every(x=>x))return full?win(turn_,'Board cleared!'):finish('Board cleared!');
  if(i<0&&full){strikes++;$('x').textContent='✕ '.repeat(strikes);flash($('x'));logEvent(`Strike ${strikes} for Team ${turn_+1}.`);
-  if(strikes==3){steal=true;turn_=1-turn_;setStatus(`Three strikes. Team ${turn_+1}, huddle up: one guess steals ${bank} points.`,turn_);say(`Team ${turn_+1}: steal`);scheduleAI();return}}
+  if(strikes==3){steal=true;d.phase='steal';turn_=1-turn_;stealPlayer=roster(turn_)[0]||null;setStatus(`Three strikes. Team ${turn_+1}, huddle up: ${stealPlayer?stealPlayer.name:'your captain'} gets one guess to steal ${bank} points.`,turn_);scheduleAI();return}}
  if(full){const p=currentPlayer(turn_);setStatus(p?`${p.name}, your turn.`:`Team ${turn_+1}'s turn.`,turn_)}
  scheduleAI()}
 function choosePlay(play){if(d.phase!='choose'||over)return;d.phase='board';if(!play)turn_=1-turn_;
  $('ctl').innerHTML=`<p style="text-align:center"><button onclick="finish('Round ended.')">Reveal board</button> <button onclick="endGame()">End game</button></p>`;
  const p=currentPlayer(turn_);setStatus(play?`Team ${turn_+1} plays. ${p?p.name+', your turn.':''}`:`Passed. Team ${turn_+1} plays. ${p?p.name+', your turn.':''}`,turn_);
- logEvent(play?`Team ${turn_+1} chose to play.`:`Passed to Team ${turn_+1}.`);say(`Team ${turn_+1}'s turn`);scheduleAI()}
+ logEvent(play?`Team ${turn_+1} chose to play.`:`Passed to Team ${turn_+1}.`);scheduleAI()}
 function win(t,m){if(mode=='Full game'){scores[t]+=bank;$('score').textContent=`Team 1: ${scores[0]} | Team 2: ${scores[1]}`;flash($('score'));m+=` Team ${t+1} takes ${bank}.`}finish(m);if(mode=='Full game'&&scores[t]>=300)$('ctl').insertAdjacentHTML('afterbegin',`<p style="text-align:center"><button class="go" onclick="endGame()">Team ${t+1} reached 300: see result</button></p>`)}
-function finish(msg){hideX();setStatus(msg);if(over)return;over=true;clearInterval(tick);clearTimeout(aiTimer);aiToken++;const got=open.slice(),n=got.filter(x=>x).length;
+function finish(msg){hideX();stopAnswerTimer();setStatus(msg);if(over)return;over=true;d.doneMsg=msg;broadcastState();clearInterval(tick);clearTimeout(aiTimer);aiToken++;const got=open.slice(),n=got.filter(x=>x).length;
  Q[1].forEach((a,i)=>!got[i]&&setTimeout(()=>{const e=$('a'+i);if(e&&over)e.classList.add('open')},250*i));
  if(mode=='Recall drill'){const s=store.get(),good=got[0]&&n>=Q[1].length/2,box=good?Math.min((s[Q[0]]?.box||0)+1,4):0;s[Q[0]]={box,due:Date.now()+[0,1,3,7,14][box]*864e5};store.set(s);msg+=good?` You’ll see it again in ${[0,1,3,7,14][box]} days.`:' This one will come back soon.'}
  $('msg').textContent=msg;const tot=Q[1].reduce((t,a)=>t+a[1],0),a=Q[1][0],two=a[1]+Q[1][1][1],missed=Q[1].filter((_,i)=>!got[i]).slice(0,3).map(a=>esc(a[0]));

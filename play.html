@@ -1,14 +1,35 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Buzzer</title>
-<style>body{margin:0;padding:20px;background:#0a1450;color:#fff;font:20px system-ui;text-align:center}button,input{font:inherit;width:100%;margin:8px 0;padding:16px;border-radius:16px;border:0;box-sizing:border-box}button{background:#ffc83d;color:#111}#buzz{background:#ff3348;color:#fff;height:28vh;border-radius:50%;width:28vh;font-size:40px}#fallback{background:#fff}</style>
-<p id="m">Pick your team</p><div id="pick"><input id="name" placeholder="Your name (optional)" autocomplete="name"><button onclick="join(0)">Team 1</button><button onclick="join(1)">Team 2</button></div>
-<div id="play" hidden><button id="buzz" onclick="send({type:'buzz'})">Buzz</button><button id="talk" onclick="talk()">Tap and speak</button><input id="t" placeholder="Or type your answer"><button onclick="answer()">Send answer</button><button id="fallback" onclick="keyboardMic()">Type / use keyboard mic</button></div>
+<style>body{margin:0;padding:20px;background:#0a1450;color:#fff;font:20px system-ui;text-align:center}button,input{font:inherit;width:100%;margin:8px 0;padding:16px;border-radius:16px;border:0;box-sizing:border-box}button{background:#ffc83d;color:#111}#buzz,.pushed{height:28vh;border-radius:50%;width:28vh;font-size:40px}#buzz{background:#ff3348;color:#fff;box-shadow:0 10px 0 #8f1020}.pushed{background:#555;color:#bbb;filter:grayscale(1);transform:translateY(8px);box-shadow:inset 0 8px 18px #0008;opacity:.65}#fallback{background:#fff}#timer{font-size:2rem;font-weight:800;color:#ffc83d;min-height:1.2em}</style>
+<p id="m">Pick your team</p><p id="timer"></p><div id="pick"><input id="name" placeholder="Your name (optional)" autocomplete="name"><button onclick="join(0)">Team 1</button><button onclick="join(1)">Team 2</button></div>
+<div id="play" hidden>
+<div id="waitBox" hidden><button class="pushed" disabled aria-disabled="true">Buzz</button><p id="waitMsg">Waiting…</p></div>
+<div id="buzzBox" hidden><button id="buzz" onclick="buzz()">Buzz</button></div>
+<div id="answerBox" hidden><button id="talk" onclick="talk()">Tap and speak</button><input id="t" placeholder="Or type your answer"><button onclick="answer()">Send answer</button><button id="fallback" onclick="keyboardMic()">Type / use keyboard mic</button></div>
+<div id="chooseBox" hidden><button onclick="choose(true)">Play</button><button onclick="choose(false)">Pass</button></div>
+</div>
 <script src="peerjs.min.js"></script>
 <script>
-const $=id=>document.getElementById(id),room=new URLSearchParams(location.search).get('room');let c,recognition,listening=false,voiceAttempts=0,gotResult=false;
+const $=id=>document.getElementById(id),room=new URLSearchParams(location.search).get('room');let c,recognition,listening=false,voiceAttempts=0,gotResult=false,micAsked=false,micOk=null,state='',timerTick=null;
 const send=m=>c&&c.open?c.send(m):$('m').textContent='Not connected. Reload this page.';
-function join(team){$('m').textContent='Connecting…';const p=new Peer();p.on('error',()=>$('m').textContent='Could not connect. Scan the code again.');
-p.on('open',()=>{c=p.connect('ffprac-'+room);c.on('open',()=>{send({type:'join',team,name:$('name').value});$('pick').hidden=true;$('play').hidden=false;$('m').textContent='Team '+(team+1)+' ready'});c.on('data',d=>$('m').textContent=d.msg);c.on('close',()=>$('m').textContent='Disconnected. Reload this page.')})}
-function answer(){const text=$('t').value.trim();if(text){send({type:'answer',text});$('t').value='';voiceAttempts=0}}
+async function requestMic(){if(micAsked)return;micAsked=true;
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){micOk=false;return}
+ try{const stream=await navigator.mediaDevices.getUserMedia({audio:true});stream.getTracks().forEach(t=>t.stop());micOk=true;
+  if(state=='lobby')$('m').textContent='Microphone ready. Waiting for the host to start…'}
+ catch{micOk=false;if(state)$('m').textContent='Microphone is blocked. You can type, or allow microphone access in browser settings.'}}
+function join(team){requestMic();$('m').textContent='Connecting…';const p=new Peer();p.on('error',()=>$('m').textContent='Could not connect. Scan the code again.');
+p.on('open',()=>{c=p.connect('ffprac-'+room);c.on('open',()=>{send({type:'join',team,name:$('name').value});$('pick').hidden=true;$('play').hidden=false;setState({state:'lobby',msg:'Team '+(team+1)+' ready. Waiting for the host to start…'});if(micOk===false)$('m').textContent+=' Microphone is blocked, so typing or keyboard mic will be your fallback.'});c.on('data',setState);c.on('close',()=>setState({state:'waiting',msg:'Disconnected. Reload this page.'}))})}
+function show(id){['waitBox','buzzBox','answerBox','chooseBox'].forEach(x=>$(x).hidden=x!=id)}
+function setState(d){if(!d||!d.state){if(d&&d.msg)$('m').textContent=d.msg;return}
+ const prev=state;state=d.state;$('m').textContent=d.msg||'';
+ clearInterval(timerTick);let left=d.timer;$('timer').textContent=left!=null?'⏱ '+left:'';
+ if(left!=null)timerTick=setInterval(()=>{left--;$('timer').textContent=left>0?'⏱ '+left:'';if(left<=0)clearInterval(timerTick)},1000);
+ if(state=='buzz')show('buzzBox');
+ else if(state=='answer'){show('answerBox');if(prev!='answer'){$('t').value='';voiceAttempts=0}}
+ else if(state=='choose')show('chooseBox');
+ else{show('waitBox');$('waitMsg').textContent=d.msg||'Waiting…'}}
+function buzz(){send({type:'buzz'});setState({state:'waiting',msg:'Buzzed. Waiting to see who was first…'})}
+function choose(play){send({type:'choose',play});setState({state:'waiting',msg:play?'You chose to play. Waiting…':'You passed. Waiting…'})}
+function answer(){const text=$('t').value.trim();if(text){send({type:'answer',text});$('t').value='';voiceAttempts=0;setState({state:'waiting',msg:'Answer sent. Waiting…'})}}
 function keyboardMic(){$('m').textContent='Type below, or tap the microphone on your keyboard and speak.';$('t').focus()}
 function voiceFallback(reason){listening=false;$('talk').textContent='Tap and speak';$('m').textContent=reason+' Type below, or tap the microphone on your keyboard.';$('t').focus()}
 let voiceTimer,voiceSeq=0;
