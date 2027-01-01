@@ -58,7 +58,7 @@ export default {
     const guess = String(body.guess||'').slice(0,60);
     const answers = (Array.isArray(body.answers)?body.answers:[]).slice(0,8).map(a=>a==null?null:String(a).slice(0,60));
     if (!guess || !answers.some(Boolean)) return new Response(JSON.stringify({index:-1}),{headers:cors});
-    const prompt = `Family Feud answer judging. Guess: "${guess}". Board answers: ${answers.map((a,i)=>a?i+': '+a:null).filter(Boolean).join('; ')}. Reply with ONLY the index number if the guess means the same thing as that board answer (synonym, spelling or word-form variant). Related but different things do NOT count: fork is not spoon, dog is not cat. If none match, reply -1.`;
+    const prompt = `Family Feud answer judging. Guess: "${guess}". Board answers: ${answers.map((a,i)=>a?i+': '+a:null).filter(Boolean).join('; ')}. Reply with ONLY the index number if the guess means the same thing as that board answer (synonym, spelling or word-form variant; slash answers are alternatives, and extra object words do not change the action: curse out boss matches CUSS/TELL OFF). Related but different things do NOT count: fork is not spoon, dog is not cat. If none match, reply -1.`;
     try {
       const out = await env.AI.run('@cf/google/gemma-4-26b-a4b-it', {messages:[{role:'user',content:prompt}], max_tokens:1024, temperature:0});
       const text = out.response || out.choices?.[0]?.message?.content || out.result?.response || ''; const m = String(text).match(/-?\d+/);
